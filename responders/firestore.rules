@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // רק חשבונות Google שברשימה יכולים לקרוא ולכתוב.
+    // מחליפים את הכתובת לדוגמה בכתובות האמיתיות, מופרדות בפסיק.
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'name@example.com'
+        ];
+    }
+    match /{document=**} {
+      allow read, write: if allowed();
+    }
+  }
+}

@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>פריסת כוננים</title>
+<meta name="theme-color" content="#1f4f8f">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="פריסת כוננים">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Secular+One&display=swap">
+<style>
+/* Layout: blue header band with logo + tabs (same family as ניהול קצב"ת). Map tab fills the rest of the screen: side panel + full map. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --fg:#17202b; --muted:#5d6876; --line:#dde2e9;
+  --accent:#1f4f8f; --accent-fg:#ffffff; --brand:#e8661c; --brand-bg:#fdeee4;
+  --bad:#c62f2f; --bad-bg:#fbe9e9; --warn:#a96200; --warn-bg:#fdf1dd; --ok:#1d7a46; --ok-bg:#e3f4ea;
+  --map-bg:#dfe7ee; --map-land:#f3f1ea; --map-street:#ffffff; --map-street-edge:#c9cdc4; --map-major:#fbe3b4; --map-boundary:#1f4f8f; --map-label:#3d4650;
+  --resp:#1f4f8f; --resp-off:#9aa4b1; --cover:#1f4f8f;
+  --f-display:"Secular One","Assistant",system-ui,sans-serif;
+  --f-body:"Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141b; --surface:#18202a; --fg:#e7ecf2; --muted:#9aa6b4; --line:#2a3542;
+  --accent:#6fa3e8; --accent-fg:#0b1220; --brand:#ff8a45; --brand-bg:#3a2416;
+  --bad:#ff7b7b; --bad-bg:#3a1c1f; --warn:#f0b257; --warn-bg:#352813; --ok:#6fd49a; --ok-bg:#16301f;
+  --map-bg:#0b1118; --map-land:#18212b; --map-street:#2c3743; --map-street-edge:#0c1117; --map-major:#4a4128; --map-boundary:#6fa3e8; --map-label:#c3ccd6;
+  --resp:#6fa3e8; --resp-off:#5d6876; --cover:#6fa3e8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141b; --surface:#18202a; --fg:#e7ecf2; --muted:#9aa6b4; --line:#2a3542;
+  --accent:#6fa3e8; --accent-fg:#0b1220; --brand:#ff8a45; --brand-bg:#3a2416;
+  --bad:#ff7b7b; --bad-bg:#3a1c1f; --warn:#f0b257; --warn-bg:#352813; --ok:#6fd49a; --ok-bg:#16301f;
+  --map-bg:#0b1118; --map-land:#18212b; --map-street:#2c3743; --map-street-edge:#0c1117; --map-major:#4a4128; --map-boundary:#6fa3e8; --map-label:#c3ccd6;
+  --resp:#6fa3e8; --resp-off:#5d6876; --cover:#6fa3e8; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.login{position:fixed;inset:0;z-index:5000;background:var(--bg);display:grid;place-items:center;padding:24px}
+.login-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;max-width:360px;width:100%;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.login-card img{background:#fff;border-radius:12px;padding:8px}
+.userbox{display:flex;gap:8px;align-items:center;font-size:.85rem;opacity:.9}
+.userbox button{appearance:none;border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:3px 10px;font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.45;display:flex;flex-direction:column;direction:rtl}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:1000;background:var(--accent)}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--accent);color:var(--accent-fg);flex:none;position:relative;z-index:900}
+header .gut{padding-block:10px 0;display:flex;flex-direction:column;gap:8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{background:#fff;border-radius:10px;padding:4px 7px;flex:none}
+.logo img{display:block;width:70px;height:auto}
+h1{font-family:var(--f-display);font-weight:400;font-size:1.45rem;margin:0;line-height:1.15}
+.sub{font-size:.88rem;opacity:.85}
+.clock{font-family:var(--f-display);font-size:1rem;background:var(--brand);color:#fff;border-radius:99px;padding:4px 14px;white-space:nowrap}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tab{appearance:none;border:0;background:transparent;color:inherit;font:600 1rem var(--f-body);padding:9px 14px;border-radius:10px 10px 0 0;opacity:.8;cursor:pointer;white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--bg);color:var(--fg);opacity:1}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.view{flex:1;min-height:0}
+.scroll{overflow-y:auto}
+.banner{background:var(--warn-bg);color:var(--fg);border-bottom:1px solid var(--warn);padding:7px 16px;font-size:.92rem}
+/* map tab */
+.maptab{display:grid;grid-template-columns:360px minmax(0,1fr);height:100%;min-height:520px}
+.panel{background:var(--surface);border-inline-start:0;border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.mapwrap{position:relative;min-width:0;min-height:0}
+#map{position:absolute;inset:0;background:var(--map-bg)}
+.leaflet-container{background:var(--map-bg);font-family:var(--f-body)}
+.mapmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);z-index:500;pointer-events:none}
+.mapmsg div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px;max-width:420px;pointer-events:auto}
+.modehint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:600;background:var(--fg);color:var(--bg);padding:6px 14px;border-radius:99px;font-weight:600;font-size:.92rem;white-space:nowrap}
+@media (max-width:760px){
+  .maptab{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto;min-height:0}
+  .mapwrap{height:460px;min-height:460px}
+  .mapwrap{order:-1}
+  .view.map-view{overflow-y:auto}
+  .panel{border-left:0;border-top:1px solid var(--line)}
+}
+h2{font-family:var(--f-display);font-weight:400;font-size:1.12rem;margin:0}
+h3{font-size:.95rem;margin:0;font-weight:700}
+.muted{color:var(--muted)}
+.small{font-size:.86rem}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chipbtn{appearance:none;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);font:600 .95rem var(--f-body);padding:6px 12px;border-radius:99px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chipbtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{appearance:none;border:0;border-inline-start:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .9rem var(--f-body);padding:9px 6px;cursor:pointer}
+.seg button:first-child{border-inline-start:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}
+.stat b{font-family:var(--f-display);font-weight:400;font-size:1.55rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:.8rem;color:var(--muted)}
+.stat.hero{background:var(--brand-bg)} .stat.hero b{color:var(--brand)}
+.stat.bad b{color:var(--bad)} .stat.ok b{color:var(--ok)} .stat.warn b{color:var(--warn)}
+.legend{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center;font-size:.86rem}
+.sw{width:18px;height:18px;border-radius:50%;display:inline-block}
+.sw.line{height:6px;border-radius:3px}
+.toggles{display:flex;flex-direction:column;gap:4px;font-size:.92rem}
+.toggles label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.reclist{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;max-height:260px;overflow-y:auto}
+.reclist button{all:unset;cursor:pointer;display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--bg);font-size:.9rem;width:100%;box-sizing:border-box}
+.reclist button:hover{outline:1px solid var(--line)}
+.reclist button:focus-visible{outline:2px solid var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+.recn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:.8rem}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.box.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label{font-weight:600;font-size:.9rem}
+.field small{color:var(--muted);font-size:.78rem;line-height:1.35}
+input[type=number],input[type=text],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{appearance:none;font:700 .95rem var(--f-body);cursor:pointer;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.brand{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:.88rem}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bad-bg);border-radius:8px;padding:6px 10px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:2px 10px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.tag{font-size:.74rem;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:0 6px;font-weight:600}
+/* markers */
+.mk-resp{width:18px;height:18px;border-radius:50%;background:var(--resp);border:2.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.mk-resp.off{background:var(--resp-off)}
+.mk-resp.sel{outline:3px solid var(--brand);outline-offset:1px}
+.mk-rec{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;border:2px dashed #fff;display:grid;place-items:center;font:700 12px var(--f-body);box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.mk-inc{border-radius:50%;background:color-mix(in srgb,var(--bad) 80%,transparent);border:2px solid #fff;color:#fff;display:grid;place-items:center;font:700 11px var(--f-body);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.mk-inc.sel{outline:3px solid var(--brand);outline-offset:1px}
+.mk-branch{transform:translate(-50%,-50%);width:max-content;max-width:180px;padding:3px 9px;border-radius:99px;font:700 12px var(--f-body);color:#fff;background:var(--muted);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap;cursor:pointer;direction:rtl}
+.mk-branch.ok{background:var(--ok)}.mk-branch.warn{background:var(--warn)}.mk-branch.bad{background:var(--bad)}.mk-branch.miss{background:#6b7684}
+.mk-branch.dot{width:14px;height:14px;padding:0;border-radius:50%}
+.mk-branch.sel{outline:3px solid var(--brand);outline-offset:1px}
+.pl-label{font:600 11px var(--f-body);color:var(--map-label);white-space:nowrap;transform:translate(-50%,6px);width:max-content;text-shadow:0 0 3px var(--map-land),0 0 3px var(--map-land);pointer-events:none}
+.st-label{font:600 11px var(--f-body);color:var(--map-label);white-space:nowrap;text-shadow:0 0 3px var(--map-bg),0 0 3px var(--map-bg),0 0 2px var(--map-bg);pointer-events:none;transform:translate(-50%,-50%);width:max-content}
+.leaflet-tooltip{font-family:var(--f-body);direction:rtl}
+/* cities tab */
+.wrap{max-width:1200px;margin:0 auto;padding-block:16px 40px;display:flex;flex-direction:column;gap:16px}
+.cgrid{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.rail{display:flex;flex-direction:column;gap:8px}
+.city-btn{all:unset;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.city-btn:hover{border-color:var(--muted)}
+.city-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.city-btn[aria-current="true"]{border-color:var(--accent);box-shadow:inset -4px 0 0 var(--accent)}
+.city-btn .nm{font-family:var(--f-display);font-size:1.05rem}
+.city-btn .s{grid-column:1/-1;color:var(--muted);font-size:.84rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ctitle{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.ctitle input{font-family:var(--f-display);font-size:1.45rem;border:1px solid transparent;background:transparent;padding:2px 6px;max-width:420px}
+.ctitle input:hover,.ctitle input:focus{border-color:var(--line);background:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.meter-row{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;align-items:center;gap:10px;font-size:.9rem}
+.bar{position:relative;height:14px;background:var(--bg);border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+.bar>span{position:absolute;inset-block:0;right:0;border-radius:7px}
+.bar .target{position:absolute;inset-block:-3px;width:2px;background:var(--fg)}
+.reco{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.reco li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--bg)}
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-size:.92rem;vertical-align:middle}
+th{color:var(--muted);font-weight:600;font-size:.82rem;white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums}
+.params{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.group-lbl{grid-column:1/-1;font-family:var(--f-display);color:var(--muted);font-size:.9rem;border-top:1px solid var(--line);padding-top:10px}
+.group-lbl:first-child{border-top:0;padding-top:0}
+.math{display:flex;flex-direction:column;gap:10px;max-width:75ch}
+.math p{margin:0}
+code{font-size:.88em;background:var(--bg);padding:1px 5px;border-radius:4px}
+.pill.miss{background:var(--bg);color:var(--muted);border:1px dashed var(--line)}
+.notice{background:var(--warn-bg);border-radius:10px;padding:10px 12px}
+.target-line{margin:0;padding:8px 12px;border-radius:10px;background:var(--bg)}
+.src{font-size:.72rem;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:6px;padding:0 6px;white-space:nowrap}
+tr.hot td{background:var(--brand-bg)}
+td input{width:100%;min-width:70px}
+.chain{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}
+.chain-box{background:var(--bg);border-top:3px solid var(--brand);border-radius:0 0 10px 10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.chain-box b{font-family:var(--f-display);font-weight:400;font-size:1.9rem;line-height:1.1;color:var(--brand)}
+.chain-box strong{font-size:.95rem}
+.chain-box span{font-size:.82rem;color:var(--muted)}
+.chain-box.dark{background:var(--accent);border-top-color:var(--accent)}
+.chain-box.dark b,.chain-box.dark strong,.chain-box.dark span{color:var(--accent-fg)}
+.chain .arrow{align-self:center;color:var(--brand);font-size:1.4rem;font-weight:700}
+@media (max-width:900px){.chain{grid-template-columns:1fr 1fr}.chain .arrow{display:none}}
+.datanote{margin:0;padding:8px 12px;border-radius:10px;background:var(--ok-bg)}
+.math ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
+@media (prefers-reduced-motion:no-preference){.bar>span{transition:width .4s ease}}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden><div class="login-card"><img src="logo.png" alt="איחוד הצלה" width="140"><h1>פריסת כוננים</h1><p id="loginMsg">כניסה למורשים בלבד, עם חשבון Google של הארגון.</p><button class="btn primary" id="loginBtn" type="button">כניסה עם Google</button></div></div>
+<header>
+  <div class="gut">
+    <div class="top">
+      <div class="brand">
+        <span class="logo"><img alt="איחוד הצלה" src="logo.png"></span>
+        <div><h1>פריסת כוננים · יעד הגעה</h1><div class="sub" id="hdrSub">תקינה לפי קריאות, מרחב וזמן · מחלקת שעת חירום</div></div>
+      </div>
+      <div class="row" style="gap:10px"><span class="userbox" id="userbox" hidden><span id="userEmail"></span><button type="button" id="logoutBtn">יציאה</button></span><span class="clock" id="clock">יעד: 90 שניות</span></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="t-map" data-v="map" aria-selected="true">מפת פריסה</button>
+      <button class="tab" role="tab" id="t-cities" data-v="cities" aria-selected="false">סניפים</button>
+      <button class="tab" role="tab" id="t-method" data-v="method" aria-selected="false">איך מחושב</button>
+      <button class="tab" role="tab" id="t-admin" data-v="admin" aria-selected="false">ניהול נתונים</button>
+    </div>
+  </div>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main>
+  <section class="view map-view" id="v-map">
+    <div class="maptab">
+      <aside class="panel" id="mapPanel"><div class="muted">טוען נתונים…</div></aside>
+      <div class="mapwrap" dir="ltr">
+        <div id="map"></div>
+        <div class="modehint" id="modeHint" hidden></div>
+        <div class="mapmsg" id="mapMsg" hidden><div id="mapMsgText" dir="rtl"></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="view scroll" id="v-cities" hidden><div class="wrap gut" id="citiesView"></div></section>
+  <section class="view scroll" id="v-method" hidden>
+    <div class="wrap gut"><div class="card math">
+      <h2>איך מחושב התקן</h2>
+      <p class="muted">לפי "עיקרי שיטת הפריסה המבצעית", מחלקת שעת חירום, נובמבר 2026. הבסיס המדעי: van den Berg ואחרים, Management Science 2025.</p>
+      <p><b>הרעיון.</b> התקן הקיים סופר תושבים (3 כוננים ל-2,000 בעיר, 3 ל-1,000 בכפרי). מה שקובע אם מגיעים בזמן הוא כמה כוננים זמינים נמצאים קרוב לאירוע. לכן התקן החדש נקבע לפי קריאות, מרחב וזמן.</p>
+      <p><b>1. היעד לפי סוג סניף.</b> לכל סוג יש זמן יעד, יעד היענות (כונן אחד לפחות הגיע בזמן) ויעד יתירות (3 ומעלה הגיעו בזמן):</p>
+      <div class="tbl-wrap"><table><thead><tr><th>סוג סניף</th><th>זמן יעד מהקריאה</th><th>היענות</th><th>יתירות</th></tr></thead>
+      <tbody><tr><td>עירוני צפוף</td><td>90 שניות</td><td>85%</td><td>40%</td></tr><tr><td>עירוני-פרברי</td><td>3 דקות</td><td>75%</td><td>30%</td></tr>
+      <tr><td>פריפריאלי</td><td>5 דקות</td><td>65%</td><td>20%</td></tr><tr><td>כפרי ושטח פתוח</td><td>7 דקות</td><td>55%</td><td>10%</td></tr></tbody></table></div>
+      <p><b>2. מעגל ההגעה.</b> זמן נסיעה = זמן יעד פחות זמן הזנקה. רדיוס = מהירות כלי התחבורה × זמן נסיעה ÷ מקדם עקיפה. השטח שכונן אחד מכסה הוא π × רדיוס².</p>
+      <p><b>3. כמה פעמים כל נקודה צריכה להיות מכוסה (λ).</b> מספר הכוננים הזמינים שנמצאים בטווח של אירוע מתפלג פואסונית. הסיכוי שלפחות אחד מגיע הוא <code>1 − e^(−λ)</code>, והסיכוי ששלושה מגיעים הוא <code>1 − e^(−λ)(1 + λ + λ²/2)</code>. המערכת מוצאת את ה-λ הקטן ביותר שעומד בשני היעדים.</p>
+      <p><b>4. השרשרת (כמו בשקף 6).</b></p>
+      <ul>
+        <li><b>כוננים זמינים בכל רגע</b> = λ × שטח שצריך לכסות ÷ שטח שכונן מכסה</li>
+        <li><b>כוננים בסניף</b> = זמינים ÷ אחוז הזמינות (כמה נמצאים באזור ופנויים בכל רגע)</li>
+        <li><b>כולל אי-היענות</b> = בסניף ÷ אחוז ההיענות</li>
+        <li><b>כולל רזרבה</b> = × (1 + רזרבה מבצעית) × (1 + צמיחה עתידית)</li>
+      </ul>
+      <p><b>5. יום, לילה ושבת.</b> החישוב נעשה לכל חלון זמן לפי הזמינות בו. ביום הכוננים בעבודה ובלילה בבית, כך שאותו סניף יכול להיות מכוסה ביום וחסר בלילה. התקן הוא החלון שדורש הכי הרבה כוננים, וכך רואים גם מתי לגייס.</p>
+      <p><b>6. המפה.</b> נקודה מכוסה אם יש בטווח שלה מספיק כוננים פעילים כדי שבחלון החלש ביותר יהיו בממוצע λ זמינים ונענים. המספרים הכתומים מראים איפה להוסיף כוננים כדי לכסות הכי הרבה קריאות, לפי סדר חשיבות.</p>
+      <p><b>אחד-עשר המשתנים ומקור כל אחד:</b> כמות קריאות (מוקד 1221) · אוכלוסייה בשעות היום (נתוני תעסוקה) · שטח האזור (GIS) · כוננים פעילים, 4 מקרים בחודש ומעלה (Salesforce) · אחוז זמינות (מוקד 1221) · אחוז היענות (מוקד 1221) · כלי תחבורה ומהירות (מדידה בשטח) · זמן יעד וזמן הזנקה (יעדי הארגון ומוקד 1221) · יעד שירות (החלטת הנהלה) · רזרבה מבצעית (15% עד שיימדד) · צמיחה עתידית (למ״ס).</p>
+      <p class="muted">היעדים מוצעים לדיון, והערכים ייקבעו סופית אחרי מדידת הבסיס. ערכי ברירת המחדל של זמינות (45%) והיענות (70%) לקוחים מהדוגמה במצגת ויש להחליף אותם בנתוני המוקד לכל סניף. נתוני הרחובות: © תורמי OpenStreetMap.</p>
+    </div></div>
+  </section>
+  <section class="view scroll" id="v-admin" hidden>
+    <div class="wrap gut"><div class="card" id="adminView">
+      <h2>ניהול נתונים</h2>
+      <p class="muted">ייבוא קובץ נתונים (סניפים, כוננים ואירועים ברמת רחוב) לבסיס הנתונים המשותף, או הורדת גיבוי של כל הנתונים.</p>
+      <div class="field"><label for="importFile">קובץ ייבוא (JSON)</label><input type="file" id="importFile" accept=".json,application/json"></div>
+      <div class="row"><button class="btn primary" id="importBtn" type="button">ייבוא</button><button class="btn" id="exportBtn" type="button">הורדת גיבוי</button></div>
+      <p class="small" id="adminMsg" role="status"></p>
+    </div></div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+(function(){
+"use strict";
+/* ================= basics ================= */
+const LS_CITIES="responders-branches-v2", LS_POINTS="responders-points-v1";
+const NATIONAL_TARGET=16000;
+const MAPS={batyam:{file:"maps/batyam.json",names:["בת ים","בת-ים"]},holon:{file:"maps/holon.json",names:["חולון"]}};
+/* Branch types and targets: "עיקרי שיטת הפריסה המבצעית", slide 3 (proposed for discussion). oldPer = current standard: 3 responders per N residents (slide 2). */
+const TYPES={
+  dense:{label:"עירוני צפוף",sec:90,resp:85,red:40,oldPer:2000},
+  suburban:{label:"עירוני-פרברי",sec:180,resp:75,red:30,oldPer:2000},
+  periphery:{label:"פריפריאלי",sec:300,resp:65,red:20,oldPer:2000},
+  rural:{label:"כפרי ושטח פתוח",sec:420,resp:55,red:10,oldPer:1000}};
+const VEHICLES={moto:{label:"אופנוע",kmh:40},ebike:{label:"אופניים חשמליים",kmh:22},car:{label:"רכב",kmh:30},foot:{label:"רגלי",kmh:6}};
+const WINDOWS=[["day","יום (חול)"],["night","לילה"],["shabbat","שבת וחג"]];
+const DEFAULTS={name:"סניף חדש",example:false,estimate:false,type:"dense",population:0,dayPopulation:0,areaKm2:0,coverKm2:0,registered:0,active:0,callsMonth:0,
+  responsePct:70,vehicle:"moto",speedKmh:40,detour:1.3,dispatchSec:20,reservePct:15,growthPct:0,targetSec:0,respTargetPct:0,redTargetPct:0,
+  win:{day:{calls:50,avail:45},night:{calls:30,avail:45},shabbat:{calls:20,avail:45}},streets:[]};
+/* [key, label, help, step, source] — the 11 variables of slide 5 */
+const PARAMS=[
+  ["הסניף",null],
+  ["population","תושבים","לחישוב התקן הקיים (3 ל-2,000 בעיר, 3 ל-1,000 בכפרי)",1,"למ״ס"],
+  ["dayPopulation","אוכלוסייה בשעות היום","אזורי תעשייה וערי עבודה: אלפי עובדים ביום. 0 = כמו התושבים",1,"נתוני תעסוקה"],
+  ["areaKm2","שטח הסניף (קמ״ר)","כל השטח של הסניף",0.1,"GIS"],
+  ["coverKm2","שטח שצריך לכסות (קמ״ר)","השטח שבו יש קריאות. 0 = כל שטח הסניף",0.1,"GIS + מוקד 1221"],
+  ["callsMonth","קריאות בחודש","כל הקריאות בסניף בחודש ממוצע",1,"מוקד 1221"],
+  ["כוננים",null],
+  ["active","כוננים פעילים","כונן פעיל = 4 מקרים בחודש ומעלה",1,"Salesforce"],
+  ["registered","כוננים רשומים","כל הכוננים הרשומים בסניף (לא חובה)",1,"Salesforce"],
+  ["responsePct","אחוז היענות (%)","מתוך הכוננים הזמינים, כמה נענים להזנקה",1,"מוקד 1221"],
+  ["תנועה וזמנים",null],
+  ["speedKmh","מהירות ממוצעת (קמ״ש)","לפי כלי התחבורה הנפוץ בסניף",1,"מדידה בשטח"],
+  ["detour","מקדם עקיפה","כמה הדרך ארוכה מקו אווירי. רשת רחובות: 1.3",0.05,"מדידה בשטח"],
+  ["dispatchSec","זמן הזנקה (שניות)","מקבלת הקריאה ועד שהכונן יוצא לדרך",1,"מוקד 1221"],
+  ["יעד שירות",null],
+  ["targetSec","זמן יעד (שניות)","0 = לפי סוג הסניף",1,"יעדי הארגון"],
+  ["respTargetPct","יעד היענות (%)","כונן אחד לפחות הגיע בזמן. 0 = לפי סוג הסניף",1,"החלטת הנהלה"],
+  ["redTargetPct","יעד יתירות (%)","3 כוננים ומעלה הגיעו בזמן. 0 = לפי סוג הסניף",1,"החלטת הנהלה"],
+  ["מרווחי ביטחון",null],
+  ["reservePct","רזרבה מבצעית (%)","אירועים מקבילים, חופשות, מחלה ועזיבה",1,"15% עד שיימדד"],
+  ["growthPct","צמיחה עתידית (%)","גידול אוכלוסייה צפוי, כדי שהתקן לא יתיישן",0.5,"למ״ס"]];
+
+const $=id=>document.getElementById(id);
+function h(tag,attrs,...kids){const e=document.createElement(tag);if(attrs)for(const k in attrs){const v=attrs[k];
+  if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k==="text")e.textContent=v;
+  else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?"":v);}
+  for(const c of kids.flat()){if(c==null)continue;e.append(c instanceof Node?c:document.createTextNode(String(c)));}return e;}
+const fmt=(n,d=0)=>!isFinite(n)?"—":Number(n).toLocaleString("he-IL",{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=v=>isFinite(v)?fmt(v*100,v>0&&v<0.1?1:0)+"%":"—";
+const num=(v,def)=>{const n=Number(v);return isFinite(n)?n:def;};
+const uid=p=>(p||"x")+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const secTxt=s=>s<120?fmt(s)+" שניות":fmt(s/60,s%60?1:0)+" דקות";
+function norm(c){
+  const o=Object.assign({},DEFAULTS,c);
+  for(const k in DEFAULTS)if(typeof DEFAULTS[k]==="number")o[k]=Math.max(0,num(o[k],DEFAULTS[k]));
+  if(!TYPES[o.type])o.type="dense";if(!VEHICLES[o.vehicle])o.vehicle="moto";
+  o.name=String(o.name||"ללא שם");
+  const w=(c&&c.win)||{};o.win={};
+  WINDOWS.forEach(([k])=>{const s=w[k]||{},d=DEFAULTS.win[k];o.win[k]={calls:Math.max(0,num(s.calls,d.calls)),avail:Math.min(100,Math.max(0,num(s.avail,d.avail)))};});
+  o.streets=Array.isArray(o.streets)?o.streets.map(s=>({name:String((s&&s.name)||""),calls:Math.max(0,num(s&&(s.calls!=null?s.calls:s.incidents),0))})):[];
+  return o;}
+function mapKeyFor(c){if(!c)return null;const n=String(c.name||"").trim();for(const k in MAPS)if(MAPS[k].names.includes(n))return k;return null;}
+function showBanner(t){const b=$("banner");b.textContent=t||"";b.hidden=!t;}
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||"#888";}
+
+/* ================= branch model =================
+   Poisson coverage (van den Berg et al., Management Science 2025): the number of available, responding
+   responders inside an incident's reach is ~Poisson(λ), λ = n·a/A.  P(≥1) = response, P(≥3) = redundancy. */
+const pAtLeast1=l=>1-Math.exp(-l);
+const pAtLeast3=l=>1-Math.exp(-l)*(1+l+l*l/2);
+function lambdaFor(Pr,Pd){let lo=0,hi=60;for(let i=0;i<80;i++){const m=(lo+hi)/2;if(pAtLeast1(m)>=Pr&&pAtLeast3(m)>=Pd)hi=m;else lo=m;}return hi;}
+function compute(raw){
+  const c=norm(raw), T=TYPES[c.type];
+  const sec=c.targetSec||T.sec, Pr=Math.min(.999,(c.respTargetPct||T.resp)/100), Pd=Math.min(.999,(c.redTargetPct||T.red)/100);
+  const travel=Math.max(0,sec-c.dispatchSec);
+  const radius=c.detour>0?(c.speedKmh/3.6)*travel/c.detour:0;            // meters
+  const A=c.coverKm2||c.areaKm2;
+  const a=Math.min(A||Infinity,Math.PI*radius*radius/1e6);                // km² one responder reaches
+  const lam=lambdaFor(Pr,Pd);
+  const resp=c.responsePct/100, res=c.reservePct/100, growth=c.growthPct/100;
+  const missing=[];if(!A)missing.push("שטח");if(!c.callsMonth)missing.push("קריאות");if(!c.active)missing.push("כוננים פעילים");
+  const callsTot=WINDOWS.reduce((s,[k])=>s+c.win[k].calls,0)||1;
+  const wins=WINDOWS.map(([k,label])=>{
+    const w=c.win[k], avail=w.avail/100, share=w.calls/callsTot;
+    const ok=A>0&&a>0&&avail>0&&resp>0;
+    const nAvail=ok?lam*A/a:NaN;                    // available + responding, at any moment
+    const nBranch=nAvail/avail, nResp=nBranch/resp, nRes=nResp*(1+res), nFinal=Math.ceil(nRes*(1+growth));
+    const lamNow=ok?c.active*avail*resp*a/A:0;
+    return {k,label,share,avail,nAvail,nBranch,nResp,nRes,nFinal,lamNow,pRespNow:pAtLeast1(lamNow),pRedNow:pAtLeast3(lamNow),
+      callsMonth:c.callsMonth*share,active:w.calls>0};
+  });
+  const act=wins.filter(w=>w.active&&isFinite(w.nFinal));
+  const worst=act.length?act.reduce((m,w)=>w.nFinal>m.nFinal?w:m):null;
+  const required=worst?worst.nFinal:NaN;
+  const weakest=act.length?act.reduce((m,w)=>(w.pRespNow-Pr)+(w.pRedNow-Pd)<(m.pRespNow-Pr)+(m.pRedNow-Pd)?w:m):null;
+  const oldStd=c.population>0?Math.ceil(c.population*3/T.oldPer):0;
+  const qWorst=act.length?Math.min(...act.map(w=>w.avail))*resp:0;
+  const kMap=qWorst>0?Math.max(1,Math.ceil(lam/qWorst)):Infinity;       // map: active responders needed within reach of each point
+  return {c,T,sec,Pr,Pd,travel,radius,A,a,lam,wins,worst,weakest,required,gap:isFinite(required)?Math.max(0,required-c.active):NaN,
+    oldStd,missing,kMap,callsPerActive:c.active?c.callsMonth/c.active:NaN};
+}
+function branchStatus(r){
+  if(r.missing.length)return["miss","חסרים נתונים"];
+  const w=r.weakest;if(!w)return["miss","חסרים נתונים"];
+  if(w.pRespNow>=r.Pr&&w.pRedNow>=r.Pd)return["ok","עומד ביעד"];
+  if(w.pRespNow>=r.Pr-0.1)return["warn","קרוב ליעד"];
+  return["bad","חסרים כוננים"];}
+function status(cov,P){if(cov>=P)return["ok","עומד ביעד"];if(cov>=P-0.15)return["warn","קרוב ליעד"];return["bad","חסרים כוננים"];}
+
+/* ================= state & storage ================= */
+let db=null, mode="local";
+let cities=[], points=[], selectedId=null, view="map";
+const st={mapMode:"view",selPoint:null,selPlace:null,selTown:null,zoomPick:false,fitted:false,pendingDel:null,pendingCityDel:null,pendingInc:null,
+  layers:{labels:true,cover:true,gaps:true,recs:true,towns:true,addr:true}};
+const saveTimers={}, writing={}, dirty={};
+function lsGet(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[];}catch(e){return[];}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function setSaveState(t){const el=$("saveState");if(el)el.textContent=t;}
+function queueCity(id){dirty[id]=true;setSaveState("שומר…");clearTimeout(saveTimers[id]);saveTimers[id]=setTimeout(()=>flushCity(id),600);}
+async function flushCity(id){
+  const c=cities.find(x=>x.id===id);if(!c)return;
+  if(mode!=="db"){lsSet(LS_CITIES,cities);dirty[id]=false;setSaveState("נשמר בדפדפן הזה");return;}
+  if(writing[id]){saveTimers[id]=setTimeout(()=>flushCity(id),400);return;}
+  writing[id]=true;const body=Object.assign({},norm(c),{updatedAt:Date.now()});delete body.id;
+  try{await db.collection("cities").doc(id).set(body);dirty[id]=false;setSaveState("נשמר");}
+  catch(e){setSaveState("השמירה נכשלה: "+((e&&e.message)||"אין הרשאת עריכה"));}
+  finally{writing[id]=false;}
+}
+async function savePoint(p){
+  if(mode!=="db"){lsSet(LS_POINTS,points);return;}
+  const body=Object.assign({},p,{updatedAt:Date.now()});delete body.id;
+  try{await db.collection("points").doc(p.id).set(body);}catch(e){showBanner("שמירת הנקודה נכשלה: "+((e&&e.message)||"אין הרשאת עריכה"));}
+}
+async function deletePoint(id){
+  points=points.filter(p=>p.id!==id);
+  if(mode!=="db"){lsSet(LS_POINTS,points);return;}
+  try{await db.collection("points").doc(id).delete();}catch(e){showBanner("המחיקה נכשלה: אין הרשאת עריכה.");}
+}
+async function deleteCity(id){
+  cities=cities.filter(x=>x.id!==id);st.pendingCityDel=null;if(selectedId===id)selectedId=cities[0]?.id||null;clearTimeout(saveTimers[id]);
+  if(mode==="db"){try{await db.collection("cities").doc(id).delete();}catch(e){showBanner("המחיקה נכשלה: אין הרשאת עריכה.");}}else lsSet(LS_CITIES,cities);
+  renderAll();
+}
+
+/* ================= map data & geometry ================= */
+const mapCache={};
+function loadMap(key){
+  if(!mapCache[key])mapCache[key]=fetch(MAPS[key].file).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(d=>{prepMap(d);return d;});
+  return mapCache[key];
+}
+function prepMap(d){
+  d.lat0=d.center[0];d.lng0=d.center[1];d.mx=111320*Math.cos(d.lat0*Math.PI/180);d.my=110540;
+  d.xy=(lat,lng)=>[(lng-d.lng0)*d.mx,(lat-d.lat0)*d.my];
+  d.ll=(x,y)=>[d.lat0+y/d.my,d.lng0+x/d.mx];
+  // samples along every named street (for nearest-street lookups and incident spreading)
+  d.samples=[];
+  d.streets.forEach((s,si)=>{const c=s.c;let carry=0;
+    for(let i=0;i<c.length;i++){const [x,y]=d.xy(c[i][0],c[i][1]);
+      if(i===0){d.samples.push({x,y,si,name:s.n});continue;}
+      const [px,py]=d.xy(c[i-1][0],c[i-1][1]);const seg=Math.hypot(x-px,y-py);let t=120-carry;
+      while(t<=seg){d.samples.push({x:px+(x-px)*t/seg,y:py+(y-py)*t/seg,si,name:s.n});t+=120;}
+      carry=(carry+seg)%120;}
+  });
+  d.sampleHash=buildHash(d.samples,200);
+  d.rings=d.boundary.map(r=>r.map(p=>d.xy(p[0],p[1])));
+}
+function inside(d,x,y){let c=false;for(const r of d.rings){for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];
+  if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi+1e-12)+xi))c=!c;}}return c;}
+function buildHash(arr,cell){const m=new Map();arr.forEach((p,i)=>{const k=Math.floor(p.x/cell)+","+Math.floor(p.y/cell);let b=m.get(k);if(!b)m.set(k,b=[]);b.push(i);});return {m,cell};}
+function near(hash,arr,x,y,r){const out=[],c=hash.cell,n=Math.ceil(r/c),cx=Math.floor(x/c),cy=Math.floor(y/c),r2=r*r;
+  for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const b=hash.m.get((cx+i)+","+(cy+j));if(!b)continue;
+    for(const idx of b){const p=arr[idx],dx=p.x-x,dy=p.y-y;if(dx*dx+dy*dy<=r2)out.push(idx);}}return out;}
+function nearestStreet(d,x,y){let best=null,bd=1e18;for(const r of [150,400,1000,4000,15000,40000]){for(const i of near(d.sampleHash,d.samples,x,y,r)){const s=d.samples[i],q=(s.x-x)**2+(s.y-y)**2;if(q<bd){bd=q;best=s.name;}}if(best)break;}return best||"";}
+/* national layer: CBS localities + country outline */
+let GEO=null;
+const nkey=s=>String(s||"").replace(/[-־]/g," ").replace(/["'״׳`]/g,"").replace(/\s+/g," ").trim();
+const geoP=fetch("geo/israel.json").then(r=>{if(!r.ok)throw 0;return r.json();}).then(g=>{GEO=g;g.byKey=new Map(g.places.map(p=>[nkey(p[0]),p]));
+  let s=90,w=180,n=-90,e=-180;g.outline.flat().forEach(([a,b])=>{s=Math.min(s,a);n=Math.max(n,a);w=Math.min(w,b);e=Math.max(e,b);});g.bounds=[[s,w],[n,e]];return g;}).catch(()=>null);
+let OSM=null;
+const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_streets.json").then(r=>{if(!r.ok)throw 0;return r.json();}).then(d=>{
+  const o=d.o,q=d.q;OSM=d.ways.map(w=>{const c=[];for(let i=0;i<w[2].length;i+=2)c.push([o[0]+w[2][i]/q,o[1]+w[2][i+1]/q]);return {h:w[0],n:d.names[w[1]]||"",c};});
+  const best={};OSM.forEach(s=>{if(!s.n)return;if(!best[s.n]||best[s.n].c.length<s.c.length)best[s.n]=s;});
+  OSM.labels=Object.values(best).map(s=>({n:s.n,h:s.h,at:s.c[Math.floor(s.c.length/2)]}));return OSM;}).catch(()=>null);
+let IMPORTED=[],IMP_PERIOD="";
+let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
+const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
+  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="r"?"responder":"incident",lat:q[2],lng:q[3],count:q[4],active:true,imported:true}));return d;}).catch(()=>null);
+const allPoints=()=>points.concat(IMPORTED);
+async function readImported(key){
+  if(mode==="db"){const d=await db.collection("imported").doc(key).get();if(!d.exists)throw 0;return JSON.parse(d.data().json);}
+  const v=localStorage.getItem("responders-imported-"+key);if(!v)throw 0;return JSON.parse(v);}
+let TOWNS=null;
+const townsP=dataReady.then(()=>readImported("towns")).then(t=>{TOWNS=t;return t;}).catch(()=>null);
+function placeFor(name){if(!GEO)return null;const n=nkey(name);if(!n)return null;
+  return GEO.byKey.get(n)||GEO.places.find(p=>{const k=nkey(p[0]);return k.length>2&&(" "+n+" ").includes(" "+k+" ");})||null;}
+function branchCenter(c){if(c&&isFinite(c.lat)&&isFinite(c.lng)&&c.lat&&c.lng)return [c.lat,c.lng];const p=c&&placeFor(c.name);return p?[p[1],p[2]]:null;}
+function makeSynth(c,center){
+  const r=compute(c);const A=r.A||0;const rad=A>0?Math.sqrt(A*1e6/Math.PI):800;
+  const d={synthetic:true,noArea:!A,center,streets:[],boundary:[[]],radius:rad};
+  const mx=111320*Math.cos(center[0]*Math.PI/180),my=110540;
+  if(!A){d.boundary=[];d.bounds=[[center[0]-0.03,center[1]-0.035],[center[0]+0.03,center[1]+0.035]];prepMap(d);d.samples=[];d.sampleHash=buildHash([],1000);return d;}
+  for(let i=0;i<=72;i++){const t=i/72*2*Math.PI;d.boundary[0].push([center[0]+Math.sin(t)*rad/my,center[1]+Math.cos(t)*rad/mx]);}
+  const lats=d.boundary[0].map(p=>p[0]),lngs=d.boundary[0].map(p=>p[1]);
+  d.bounds=[[Math.min(...lats),Math.min(...lngs)],[Math.max(...lats),Math.max(...lngs)]];
+  prepMap(d);
+  if(GEO){d.samples=GEO.places.map(p=>{const [x,y]=d.xy(p[1],p[2]);return {x,y,name:p[0]};}).filter(q=>Math.hypot(q.x,q.y)<60000);}
+  if(OSM){OSM.forEach(s=>{if(!s.n)return;s.c.forEach(pt=>{const [x,y]=d.xy(pt[0],pt[1]);if(Math.hypot(x,y)<15000)d.samples.push({x,y,name:s.n});});});d.hasStreets=true;}
+  d.sampleHash=buildHash(d.samples,400);
+  return d;}
+const clean=s=>String(s||"").replace(/["'״׳`]/g,"").replace(/^(רחוב|רח|שדרות|שד)\s+/,"").replace(/\s+/g," ").trim();
+
+/* ================= map analysis ================= */
+function analyze(city,d){
+  const r=compute(city), R=r.radius, k=r.kMap, c=r.c;
+  const res={r,R,k,demand:[],streetStatus:{},unmatched:[],recs:[],resp:[],addTotal:0};
+  if(!isFinite(k)||R<=0)return res;
+  const myPts=allPoints().filter(p=>p.city===city.id);
+  res.resp=myPts.filter(p=>p.type==="responder").map(p=>{const [x,y]=d.xy(p.lat,p.lng);return Object.assign({x,y},p);});
+  const act=res.resp.filter(p=>p.active!==false);
+  // demand: table streets
+  let listed=0;
+  c.streets.forEach((s,ti)=>{if(!s.name||!s.calls)return;const key=clean(s.name);
+    let idx=d.samples.map((p,i)=>clean(p.name)===key?i:-1).filter(i=>i>=0);
+    if(!idx.length)idx=d.samples.map((p,i)=>key.length>2&&clean(p.name).includes(key)?i:-1).filter(i=>i>=0);
+    if(!idx.length){res.unmatched.push(s.name);return;}
+    listed+=s.calls;const w=s.calls/idx.length;
+    idx.forEach(i=>{const p=d.samples[i];res.demand.push({x:p.x,y:p.y,w,kind:"street",ti,si:p.si});});});
+  // demand: manual incident points
+  const inArea=(x,y)=>!d.synthetic||!d.rings.length||Math.hypot(x,y)<=d.radius+R;
+  myPts.filter(p=>p.type==="incident").forEach(p=>{const [x,y]=d.xy(p.lat,p.lng);if(p.imported&&!inArea(x,y))return;const w=Math.max(0,num(p.count,1));listed+=w;res.demand.push({x,y,w,kind:"inc",id:p.id});});
+  // demand: city-wide grid for the rest
+  const g=Math.max(120,R*0.7), grid=[];
+  const xs=d.rings.flat().map(p=>p[0]), ys=d.rings.flat().map(p=>p[1]);
+  for(let x=Math.min(...xs)+g/2;x<Math.max(...xs);x+=g)for(let y=Math.min(...ys)+g/2;y<Math.max(...ys);y+=g)if(inside(d,x,y))grid.push({x,y});
+  // with real addresses: scale them up to the branch's total calls; the rest of the area only needs a minimum service level (1 responder in reach)
+  const hasData=listed>0, f=hasData&&c.callsMonth>listed?c.callsMonth/listed:1;
+  if(f!==1)res.demand.forEach(p=>p.w*=f);
+  res.demand.forEach(p=>p.req=k);
+  const rest=hasData?0:Math.max(0,c.callsMonth), gw=hasData?0.02:Math.max(0.05,grid.length?rest/grid.length:0);
+  grid.forEach(p=>res.demand.push({x:p.x,y:p.y,w:gw,kind:"grid",req:hasData?1:k}));
+  res.hasData=hasData;
+  // coverage now
+  const rh=buildHash(act,R);
+  let tot=0,full=0,any=0;
+  res.demand.forEach(p=>{p.cov=near(rh,act,p.x,p.y,R).length;tot+=p.w;if(p.cov>=p.req)full+=p.w;if(p.cov>0)any+=p.w;});
+  res.covFull=tot?full/tot:0;res.covAny=tot?any/tot:0;res.total=tot;
+  // street status
+  c.streets.forEach((s,ti)=>{const ds=res.demand.filter(p=>p.kind==="street"&&p.ti===ti);if(!ds.length)return;
+    const minc=Math.min(...ds.map(p=>p.cov));const okShare=ds.filter(p=>p.cov>=k).length/ds.length;
+    res.streetStatus[ti]={lvl:minc>=k?"ok":(okShare>0||minc>0)?"warn":"bad",okShare,minc,ds};});
+  // greedy placement
+  const D=res.demand, dh=buildHash(D,R), nb=D.map(p=>near(dh,D,p.x,p.y,R));
+  const def=D.map(p=>Math.max(0,p.req-p.cov));
+  let after=full;const byIdx=new Map();res.addTotal=0;
+  for(let step=0;step<1500;step++){
+    let best=-1,bg=0;
+    for(let i=0;i<D.length;i++){let gsum=0;for(const j of nb[i])if(def[j]>0)gsum+=D[j].w;if(gsum>bg){bg=gsum;best=i;}}
+    if(best<0||bg<=1e-9)break;
+    for(const j of nb[best])if(def[j]>0){def[j]--;if(def[j]===0)after+=D[j].w;}
+    if(!byIdx.has(best)){const [lat,lng]=d.ll(D[best].x,D[best].y);const q={lat,lng,gain:0,n:0,street:nearestStreet(d,D[best].x,D[best].y)};byIdx.set(best,q);res.recs.push(q);}
+    const q=byIdx.get(best);q.n++;q.gain+=bg;res.addTotal++;
+  }
+  res.covAfter=tot?after/tot:0;
+  return res;
+}
+
+/* ================= map rendering ================= */
+let map=null, renderer=null, curKey=null, curData=null, curAnalysis=null;
+const L_=window.L;
+const layers={};
+function initMap(){
+  if(map||!L_)return;
+  renderer=L_.canvas({padding:0.3});
+  map=L_.map("map",{zoomControl:true,attributionControl:true,preferCanvas:true,minZoom:7,maxZoom:19,zoomSnap:0.5,center:[31.5,34.9],zoom:8});
+  map.attributionControl.setPrefix(false);L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  ["nat","osm","towns","allPts","base","cover","streets","gaps","natPlaces","incidents","resp","recs","labels","natLabels","branches"].forEach(n=>layers[n]=L_.layerGroup().addTo(map));
+  map.on("click",onMapClick);map.on("zoomend moveend",updateLabels);let lastZ=null,lastSB=null;map.on("zoomend",()=>{const z=map.getZoom()>=10;if(z!==lastZ){lastZ=z;drawBranches();}
+    const zz=map.getZoom(),sb=zz>=16?3:zz>=15?2:zz>=14?1:0;if(sb!==lastSB){lastSB=sb;drawOsm();}});
+  map.createPane("labelsPane").style.zIndex=450;
+  osmP.then(d=>{if(d){drawOsm();curKey=null;scheduleDraw();showCityOnMap();}});
+  impP.then(d=>{if(d){drawAllPts();st.fitted=false;if(!st.zoomPick)fitOverview();scheduleDraw();}});
+  geoP.then(g=>{if(g){drawNational();if(!cities.some(c=>branchCenter(c)))map.fitBounds(g.bounds);renderAll();}});
+  townsP.then(t=>{if(t){drawTowns();st.fitted=false;if(!st.zoomPick)fitOverview();renderPanel();}});
+}
+function drawBase(d){
+  layers.base.clearLayers();layers.labels.clearLayers();
+  const edge=cssVar("--map-street-edge"),street=cssVar("--map-street"),major=cssVar("--map-major"),bd=cssVar("--map-boundary");
+  if(d.boundary.length&&d.boundary[0].length)L_.polygon(d.boundary,{renderer,color:bd,weight:2,dashArray:"6 6",fill:true,fillColor:bd,fillOpacity:0.04,interactive:false}).addTo(layers.base);
+  const W=[0,7,5,3];
+  [3,2,1].forEach(cls=>{d.streets.forEach(s=>{if(s.h!==cls)return;
+    L_.polyline(s.c,{renderer,color:edge,weight:W[cls]+2,interactive:false}).addTo(layers.base);});
+    d.streets.forEach(s=>{if(s.h!==cls)return;
+    const pl=L_.polyline(s.c,{renderer,color:cls<3?major:street,weight:W[cls],interactive:!!s.n});
+    if(s.n)pl.bindTooltip(s.n,{sticky:true,direction:"top"});pl.addTo(layers.base);});});
+  // one label per street name, on its longest piece
+  const best={};d.streets.forEach(s=>{if(!s.n)return;const len=s.c.length;if(!best[s.n]||best[s.n].c.length<len)best[s.n]=s;});
+  d.labelMarkers=d.synthetic?[]:Object.values(best).map(s=>{const m=s.c[Math.floor(s.c.length/2)];
+    return {h:s.h,m:L_.marker(m,{pane:"labelsPane",interactive:false,keyboard:false,icon:L_.divIcon({className:"",html:"",iconSize:null})}),n:s.n};});
+  d.labelMarkers.forEach(o=>{o.m.setIcon(L_.divIcon({className:"",iconSize:null,html:'<div class="st-label"></div>'}));});
+  updateLabels();
+}
+function drawNational(){
+  if(!GEO||!map)return;layers.nat.clearLayers();layers.natPlaces.clearLayers();
+  const land=cssVar("--map-land"),edge=cssVar("--map-boundary"),dot=cssVar("--map-label");
+  
+  if(false)GEO.places.forEach(p=>{L_.circleMarker([p[1],p[2]],{renderer,radius:2.6,stroke:false,fillColor:dot,fillOpacity:.55,bubblingMouseEvents:false})
+    .bindTooltip(p[0],{direction:"top"}).on("click",()=>{st.selPlace=p;renderPanel();}).addTo(layers.natPlaces);});
+  updateLabels();}
+function drawOsm(){
+  if(!map||!OSM)return;layers.osm.clearLayers();
+  const edge=cssVar("--map-street-edge"),street=cssVar("--map-street"),major=cssVar("--map-major");const z=map.getZoom(),f=z>=16?1:z>=15?.8:z>=14?.6:.4;const W=[0,6,4.5,2.6].map(v=>v*f);
+  [3,2,1].forEach(cls=>{OSM.forEach(s=>{if(s.h===cls)L_.polyline(s.c,{renderer,color:edge,weight:W[cls]+1.6,interactive:false}).addTo(layers.osm);});
+    OSM.forEach(s=>{if(s.h===cls)L_.polyline(s.c,{renderer,color:cls<3?major:street,weight:W[cls],interactive:false}).addTo(layers.osm);});});
+  updateLabels();}
+function drawAllPts(){
+  if(!map)return;layers.allPts.clearLayers();if(!st.layers.addr||!IMPORTED.length)return;
+  const bad=cssVar("--bad"),cov=cssVar("--cover");
+  IMPORTED.forEach(p=>{if(p.city===selectedId)return;
+    if(p.type==="incident")L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:3.5,color:"#fff",weight:1,fillColor:cov,fillOpacity:.9,interactive:false}).addTo(layers.allPts);});}
+function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
+function drawTowns(){
+  if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
+  const col={ok:cssVar("--ok"),warn:cssVar("--warn"),bad:cssVar("--bad")};
+  TOWNS.towns.forEach(t=>{const [name,lat,lng,ev,act,reg]=t;const lvl=townLevel(t);
+    L_.circleMarker([lat,lng],{renderer,radius:Math.max(5,Math.min(46,Math.sqrt(ev)*1.1)),color:"#fff",weight:1.5,fillColor:col[lvl],fillOpacity:.25,bubblingMouseEvents:false})
+      .bindTooltip(`${name}: ${fmt(ev)} אירועים בחודש · ${fmt(act)} כוננים פעילים גרים כאן · ${fmt(reg)} רשומים`+(act?` · ${fmt(ev/act,1)} אירועים לכונן פעיל`:""),{direction:"top"})
+      .on("click",()=>{st.selTown=t;st.selPlace=null;renderPanel();}).addTo(layers.towns);});}
+function drawBranches(){
+  if(!map)return;layers.branches.clearLayers();
+  cities.forEach(c=>{const ctr=branchCenter(c);if(!ctr)return;const r=compute(c);const [cls]=branchStatus(r);
+    const sel=c.id===selectedId, small=map.getZoom()<10&&!sel;
+    L_.marker(ctr,{zIndexOffset:sel?2000:1500,title:c.name,icon:L_.divIcon({className:"",iconSize:null,html:'<div class="mk-branch '+cls+(sel?" sel":"")+(small?" dot":"")+'"></div>'})})
+      .on("click",e=>{L_.DomEvent.stopPropagation(e);selectedId=c.id;st.selPoint=null;st.selPlace=null;st.zoomPick=true;curKey=null;renderAll();})
+      .addTo(layers.branches).getElement()?.querySelector(".mk-branch:not(.dot)")?.append(document.createTextNode(c.name+(r.missing.length?"":` · ${fmt(r.required)}`)));});}
+function updateLabels(){
+  if(!map)return;
+  layers.natLabels.clearLayers();
+  if(OSM&&st.layers.labels&&map.getZoom()>=14.5){const b=map.getBounds();let n=0;const z=map.getZoom();
+    for(const l of OSM.labels){if(n>220)break;if(z<16&&l.h===3)continue;if(!b.contains(l.at))continue;n++;
+      const m=L_.marker(l.at,{pane:"labelsPane",interactive:false,keyboard:false,icon:L_.divIcon({className:"",iconSize:null,html:'<div class="st-label"></div>'})}).addTo(layers.natLabels);
+      const el=m.getElement();if(el)el.firstChild.textContent=l.n;}}
+  if(false){const b=map.getBounds().pad(0.1);let n=0;
+    for(const p of GEO.places){if(n>250)break;if(!b.contains([p[1],p[2]]))continue;n++;
+      const m=L_.marker([p[1],p[2]],{pane:"labelsPane",interactive:false,keyboard:false,icon:L_.divIcon({className:"",iconSize:null,html:'<div class="pl-label"></div>'})}).addTo(layers.natLabels);
+      const el=m.getElement();if(el)el.firstChild.textContent=p[0];}}
+  if(!curData)return;layers.labels.clearLayers();if(!st.layers.labels||!curData.labelMarkers)return;
+  const z=map.getZoom();
+  curData.labelMarkers.forEach(o=>{if((o.h<3&&z>=14)||z>=16){o.m.addTo(layers.labels);const el=o.m.getElement();if(el){const lab=el.querySelector(".st-label");if(lab)lab.textContent=o.n;}}});
+}
+function respIcon(p){return L_.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:'<div class="mk-resp'+(p.active===false?" off":"")+(st.selPoint===p.id?" sel":"")+'"></div>'});}
+function incIcon(p){const n=Math.max(1,num(p.count,1)),s=Math.round(Math.min(44,18+Math.sqrt(n)*3));
+  return L_.divIcon({className:"",iconSize:[s,s],iconAnchor:[s/2,s/2],html:'<div class="mk-inc'+(st.selPoint===p.id?" sel":"")+'" style="width:'+s+'px;height:'+s+'px">'+fmt(n)+'</div>'});}
+function drawDynamic(){
+  if(!map||!curData)return;
+  const city=cities.find(c=>c.id===selectedId);if(!city)return;
+  const a=analyze(city,curData);curAnalysis=a;
+  ["cover","streets","gaps","incidents","resp","recs"].forEach(n=>layers[n].clearLayers());
+  const cov=cssVar("--cover"),ok=cssVar("--ok"),warn=cssVar("--warn"),bad=cssVar("--bad");
+  const col={ok,warn,bad};
+  if(st.layers.cover)a.resp.filter(p=>p.active!==false).forEach(p=>L_.circle([p.lat,p.lng],{renderer,radius:a.R,color:cov,weight:1,opacity:.3,fillColor:cov,fillOpacity:a.resp.length>25?.025:.06,interactive:false}).addTo(layers.cover));
+  // table streets coloured by coverage
+  const cn=norm(city);
+  Object.entries(a.streetStatus).forEach(([ti,s])=>{const name=cn.streets[ti].name;const sis=new Set(s.ds.map(p=>p.si));
+    sis.forEach(si=>L_.polyline(curData.streets[si].c,{renderer,color:col[s.lvl],weight:7,opacity:.9}).bindTooltip(`${name}: ${fmt(cn.streets[ti].calls)} קריאות בחודש`,{sticky:true}).addTo(layers.streets));});
+  if(st.layers.gaps)a.demand.forEach(p=>{if(p.kind!=="grid"||p.cov>=p.req)return;const [lat,lng]=curData.ll(p.x,p.y);
+    L_.circleMarker([lat,lng],{renderer,radius:p.cov===0?5:4,stroke:false,fillColor:p.cov===0?bad:warn,fillOpacity:.75,interactive:false}).addTo(layers.gaps);});
+  IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inside=!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R;
+    L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(3.5,Math.min(14,2.5+Math.sqrt(p.count)*2.2)),color:"#fff",weight:1,fillColor:inside?bad:cssVar("--muted"),fillOpacity:inside?.75:.35})
+      .bindTooltip(`${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`+(inside?"":" · מחוץ לשטח הסניף, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
+  points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
+    const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
+    m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
+  a.resp.filter(p=>p.imported).forEach(p=>L_.circleMarker([p.lat,p.lng],{renderer,radius:5,color:"#fff",weight:1.5,fillColor:cov,fillOpacity:1}).bindTooltip("כונן פעיל (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
+  a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
+    m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
+  if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
+    .bindTooltip(`המלצה ${i+1}: ${q.n>1?fmt(q.n)+" כוננים":"כונן אחד"}${q.street?" ליד "+q.street:""}`,{direction:"top"}).addTo(layers.recs);});
+  drawBranches();drawAllPts();renderPanel();
+}
+function movePoint(id,ll){const p=points.find(x=>x.id===id);if(!p)return;p.lat=+ll.lat.toFixed(6);p.lng=+ll.lng.toFixed(6);savePoint(p);scheduleDraw();}
+function selectPoint(id){st.selPoint=id;st.pendingDel=null;drawDynamic();}
+let drawTimer=null;function scheduleDraw(){clearTimeout(drawTimer);drawTimer=setTimeout(drawDynamic,120);}
+function onMapClick(e){
+  const city=cities.find(c=>c.id===selectedId);
+  if(st.mapMode==="place"&&city){city.lat=+e.latlng.lat.toFixed(5);city.lng=+e.latlng.lng.toFixed(5);queueCity(city.id);curKey=null;setMode("view");showCityOnMap();return;}
+  if(st.selPlace){st.selPlace=null;renderPanel();}
+  if(!city||!curData)return;
+  if(st.mapMode==="resp"){const p={id:uid("p"),city:city.id,type:"responder",lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),label:"",active:true};
+    points.push(p);savePoint(p);st.selPoint=p.id;scheduleDraw();return;}
+  if(st.mapMode==="inc"){const p={id:uid("p"),city:city.id,type:"incident",lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),label:"",count:10};
+    points.push(p);savePoint(p);st.selPoint=p.id;scheduleDraw();setTimeout(()=>{const el=$("pt-count");if(el){el.focus();el.select();}},200);return;}
+  if(st.selPoint){st.selPoint=null;drawDynamic();}
+}
+function fitOverview(){if(!map)return;
+  if(IMPORTED.length){map.setView([31.785,35.205],map.getSize().x<600?12:13);st.fitted=true;return;}
+  if(TOWNS){const tp=TOWNS.towns.filter(t=>t[3]>=20).map(t=>[t[1],t[2]]);if(tp.length){map.fitBounds(L_.latLngBounds(tp).pad(0.1),{maxZoom:12});st.fitted=true;return;}}
+  const pts=cities.map(branchCenter).filter(Boolean);
+  if(pts.length){map.fitBounds(L_.latLngBounds(pts).pad(0.15),{maxZoom:12});st.fitted=true;}else if(GEO){map.fitBounds(GEO.bounds);st.fitted=true;}}
+async function showCityOnMap(){
+  initMap();
+  const msg=$("mapMsg");
+  if(!L_){msg.hidden=false;$("mapMsgText").textContent="ספריית המפה לא נטענה. רעננו את הדף.";return;}
+  msg.hidden=true;
+  const city=cities.find(c=>c.id===selectedId);
+  const clear=()=>{curKey=null;curData=null;curAnalysis=null;["base","labels","cover","streets","gaps","incidents","resp","recs"].forEach(n=>layers[n].clearLayers());};
+  const ctr=city&&branchCenter(city);
+  if(!city||!ctr){clear();drawBranches();if(!st.fitted)fitOverview();renderPanel();return;}
+  const key=mapKeyFor(city);
+  const A=compute(city).A;
+  const want=key?"osm:"+key:`synth:${city.id}:${A}:${ctr[0]}:${ctr[1]}`;
+  if(want!==curKey){
+    const prevCity=curData&&curData.cityId;
+    curKey=want;let d;
+    if(key){try{d=await loadMap(key);}catch(e){d=null;}}
+    if(!d){if(!GEO)await geoP;d=makeSynth(city,ctr);}
+    if(curKey!==want)return;
+    d.cityId=city.id;curData=d;drawBase(d);map.invalidateSize();
+    if(prevCity!==city.id&&st.zoomPick){map.fitBounds(d.bounds,{padding:[30,30],maxZoom:14});st.zoomPick=false;}
+    else if(!st.fitted){fitOverview();}
+  }
+  drawDynamic();
+}
+function placeBox(p){
+  const city=cities.find(c=>c.id===selectedId);
+  return h("div",{class:"box sel"},h("div",{class:"row",style:"justify-content:space-between"},h("h3",null,p[0]),h("button",{class:"btn sm",type:"button",onclick:()=>{st.selPlace=null;renderPanel();}},"סגור")),
+    h("div",{class:"muted small",text:`סמל יישוב ${p[3]}`}),
+    h("div",{class:"row"},
+      h("button",{class:"btn primary sm",type:"button",onclick:()=>{const id=uid("b");cities.push(Object.assign({id},JSON.parse(JSON.stringify(DEFAULTS)),{name:p[0],lat:p[1],lng:p[2]}));selectedId=id;st.selPlace=null;queueCity(id);curKey=null;renderAll();}},"צור סניף ביישוב הזה"),
+      city?h("button",{class:"btn sm",type:"button",onclick:()=>{city.lat=p[1];city.lng=p[2];queueCity(city.id);st.selPlace=null;curKey=null;renderAll();}},`מרכז ${city.name} כאן`):null));
+}
+/* ================= map side panel ================= */
+function stat(lbl,val,cls){return h("div",{class:"stat"+(cls?" "+cls:"")},h("b",{text:val}),h("span",{text:lbl}));}
+function renderPanel(){
+  const P=$("mapPanel");P.replaceChildren();
+  const city=cities.find(c=>c.id===selectedId);
+  P.append(h("div",{class:"field"},h("label",{for:"branchPick",text:"סניף"}),
+    h("select",{id:"branchPick",onchange:e=>{selectedId=e.target.value;st.selPoint=null;st.zoomPick=true;renderAll();}},
+      cities.map(c=>{const [cls,lbl]=branchStatus(compute(c));return h("option",{value:c.id,selected:c.id===selectedId?true:null},`${c.name} · ${lbl}`);}))));
+  if(IMPORTED.length)P.append(h("div",{class:"box"},h("h3",null,"כתובות מהדוח על המפה"),
+    h("div",{class:"legend"},h("span",{class:"sw",style:"background:var(--bad)"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",h("span",{class:"sw",style:"background:var(--resp);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)"}),"כונן פעיל, לפי הרחוב שבו הוא גר"),
+    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים ו-${fmt(IMPORTED.filter(p=>p.type==="responder").length)} כוננים פעילים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
+  if(TOWNS){const tt=TOWNS.towns;P.append(h("div",{class:"box"},h("h3",null,"אזור ירושלים, לפי יישוב"),
+    h("div",{class:"stats"},stat("אירועים בחודש באזור",fmt(tt.reduce((a,t)=>a+t[3],0))),stat("כוננים פעילים שגרים באזור",fmt(tt.reduce((a,t)=>a+t[4],0)))),
+    h("p",{class:"muted small",style:"margin:0"},`מדוח היציאה לאירועים, ${TOWNS.period}. כל עיגול הוא יישוב: הגודל לפי מספר האירועים, והצבע לפי כמה אירועים יש לכל כונן פעיל שגר שם (ירוק עד 8, כתום עד 15, אדום מעל 15 או בלי כוננים). בירושלים כל העיר היא עיגול אחד עד שהכתובות יומרו לנקודות ברמת רחוב.`)));
+    if(st.selTown){const t=st.selTown;P.append(h("div",{class:"box sel"},h("div",{class:"row",style:"justify-content:space-between"},h("h3",null,t[0]),h("button",{class:"btn sm",type:"button",onclick:()=>{st.selTown=null;renderPanel();}},"סגור")),
+      h("div",{class:"stats"},stat("אירועים בחודש",fmt(t[3])),stat("כוננים פעילים גרים כאן",fmt(t[4])),stat("רשומים",fmt(t[5])),stat("אירועים לכונן פעיל",t[4]?fmt(t[3]/t[4],1):"—",townLevel(t)))));}}
+  const dl=h("datalist",{id:"placeList"},(GEO?GEO.places:[]).map(p=>h("option",{value:p[0]})));
+  P.append(h("div",{class:"row",style:"flex-wrap:nowrap"},h("input",{type:"text",id:"placeSearch",list:"placeList",placeholder:"חיפוש יישוב בכל הארץ","aria-label":"חיפוש יישוב",
+      onchange:e=>{const p=placeFor(e.target.value);if(p){st.selPlace=p;map.setView([p[1],p[2]],13);renderPanel();}}}),dl,
+    h("button",{class:"btn sm",type:"button",onclick:()=>{if(GEO)map.fitBounds(GEO.bounds);}},"מבט ארצי")));
+  if(st.selPlace)P.append(placeBox(st.selPlace));
+  if(!city){P.append(h("p",{class:"muted"},"אין עדיין סניפים. חפשו יישוב ולחצו \"צור סניף ביישוב הזה\"."));return;}
+  $("clock").textContent=`יעד: ${secTxt(compute(city).sec)}`;
+  if(!branchCenter(city)){P.append(h("div",{class:"box"},h("h3",null,city.name+" עדיין לא ממוקם על המפה"),
+    h("p",{class:"muted small",style:"margin:0"},"חפשו את היישוב למעלה ובחרו \"מרכז הסניף כאן\", או לחצו על הכפתור ואז על המפה."),
+    h("button",{class:"btn primary sm",type:"button",onclick:()=>setMode("place")},"מקמו בלחיצה על המפה")));return;}
+  const a=curAnalysis&&curData?curAnalysis:null;
+  const r=compute(city);
+  $("clock").textContent=`יעד: ${secTxt(r.sec)}`;
+  P.append(h("div",null,h("h2",null,city.name),
+    h("div",{class:"muted small num",text:`${r.T.label} · רדיוס הגעה ${fmt(r.radius)} מ׳ · צריך ${isFinite(r.kMap)?fmt(r.kMap):"—"} כוננים פעילים בטווח של כל נקודה`})));
+  if(!a)return;
+  if(curData&&curData.synthetic)P.append(h("p",{class:"notice small",style:"margin:0"},curData.noArea?"הזינו את שטח הסניף בלשונית \"סניפים\" כדי לראות את אזור הכיסוי. ":"",
+    curData.hasStreets?"העיגול המקווקו הוא שטח הסניף, לפי פריסת האירועים. ההמלצות מציינות את הרחוב הקרוב.":"העיגול המקווקו הוא שטח הסניף שהוזן. ההמלצות מציינות את היישוב הקרוב."));
+  const act=a.resp.filter(p=>p.active!==false).length;
+  const [cls]=status(a.covFull,r.Pr);
+  P.append(h("div",{class:"stats"},
+    stat(`כוננים להוסיף ב-${fmt(a.recs.length)} מיקומים`,fmt(a.addTotal),"hero"),
+    stat(`קריאות עם ${fmt(a.k)}+ כוננים בטווח`,fmt(a.covFull*100)+"%",cls),
+    stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act)),
+    stat("אחרי ההוספה",fmt(a.covAfter*100)+"%","ok")));
+  const impR=a.resp.filter(p=>p.imported).length,impI=IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").length;
+  if(impR||impI)P.append(h("p",{class:"small datanote"},h("b",null,"מהדוח: "),`${fmt(impR)} כוננים פעילים ו-${fmt(impI)} רחובות עם אירועים (${IMP_PERIOD}). המיקום ברמת רחוב, בלי שמות. כתובות שלא נמצאו במפה עדיין לא מופיעות.`));
+  if(a.resp.length<r.c.active)P.append(h("p",{class:"muted small",style:"margin:0"},`בנתוני הסניף רשומים ${fmt(r.c.active)} כוננים פעילים, ועל המפה מוקמו ${fmt(a.resp.length)}. כדאי למקם את כולם כדי שהחישוב יהיה מדויק.`));
+  if(a.unmatched.length&&!(curData&&curData.synthetic))P.append(h("p",{class:"small",style:"margin:0;color:var(--warn)"},"מוקדים מהטבלה שלא נמצאו במפה: "+a.unmatched.join(", ")+". בדקו את האיות."));
+  // tools
+  const modes=[["view","צפייה"],["resp","+ כונן"],["inc","+ מוקד קריאות"]];
+  P.append(h("div",{class:"box"},h("h3",null,"הוספת נתונים על המפה"),
+    h("div",{class:"seg"},modes.map(([m,l])=>h("button",{type:"button","aria-pressed":st.mapMode===m?"true":"false",onclick:()=>setMode(m)},l))),
+    h("div",{class:"muted small",text:st.mapMode==="resp"?"לחצו על המפה במקום שבו הכונן גר או נמצא בדרך כלל. אפשר לגרור כונן כדי להזיז אותו.":
+      st.mapMode==="inc"?"לחצו על המפה בכתובת שיש בה הרבה קריאות, ואז הזינו כמה קריאות בחודש.":"לחצו על כונן או מוקד כדי לערוך אותו. גוררים כדי להזיז."})));
+  // selected point editor
+  const sp=points.find(p=>p.id===st.selPoint&&p.city===city.id);
+  if(sp)P.append(pointEditor(sp));
+  // recommendations
+  if(a.recs.length){
+    P.append(h("div",{class:"box"},h("h3",null,"איפה להוסיף כוננים"),
+      h("p",{class:"muted small",style:"margin:0"},"לפי סדר חשיבות. ×3 על המפה = 3 כוננים באותו אזור. לחיצה מקרבת את המפה למיקום."),
+      h("ol",{class:"reclist"},a.recs.map((q,i)=>h("li",null,h("button",{type:"button",onclick:()=>map.setView([q.lat,q.lng],17)},
+        h("span",{class:"recn",text:String(i+1)}),h("span",{text:(q.street?"ליד "+q.street:"מיקום על המפה")}),h("span",{class:"muted small num",text:q.n>1?fmt(q.n)+" כוננים":"כונן 1"})))))));
+  } else P.append(h("div",{class:"box"},h("span",{class:"pill ok",text:"כל הנקודות בעיר מכוסות לפי היעד"})));
+  // layers + legend
+  const tg=(k,l)=>h("label",null,h("input",{type:"checkbox",id:"ly-"+k,checked:st.layers[k]?true:null,onchange:e=>{st.layers[k]=e.target.checked;if(k==="labels")updateLabels();else if(k==="towns")drawTowns();else if(k==="addr")drawAllPts();else drawDynamic();}}),l);
+  P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("cover","טווח הגעה סביב כל כונן"),tg("gaps","אזורים בלי מספיק כיסוי"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
+    h("div",{class:"legend"},
+      h("span",{class:"sw",style:"background:var(--resp);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)"}),"כונן פעיל",
+      h("span",{class:"sw",style:"background:var(--resp-off)"}),"כונן לא פעיל",
+      h("span",{class:"sw",style:"background:var(--brand)"}),"מיקום מומלץ לכונן חדש",
+      h("span",{class:"sw",style:"background:var(--bad)"}),"רחוב עם אירועים מהדוח (גודל = אירועים בחודש), או מוקד שהוספתם",
+      h("span",{class:"sw line",style:"background:var(--ok)"}),"מוקד מהטבלה, מכוסה",
+      h("span",{class:"sw line",style:"background:var(--warn)"}),"רחוב מכוסה חלקית",
+      h("span",{class:"sw line",style:"background:var(--bad)"}),"רחוב לא מכוסה")));
+}
+function pointEditor(p){
+  const isR=p.type==="responder";
+  const upd=(k,v)=>{p[k]=v;clearTimeout(saveTimers[p.id]);saveTimers[p.id]=setTimeout(()=>savePoint(p),500);if(k!=="label")scheduleDraw();};
+  return h("div",{class:"box sel"},h("div",{class:"row",style:"justify-content:space-between"},h("h3",null,isR?"כונן":"מוקד קריאות"),
+      h("button",{class:"btn sm",type:"button",onclick:()=>{st.selPoint=null;drawDynamic();}},"סגור")),
+    h("div",{class:"field"},h("label",{for:"pt-label",text:isR?"שם או מספר כונן":"כתובת או תיאור"}),
+      h("input",{type:"text",id:"pt-label",value:p.label||"",placeholder:isR?"לא חובה":"למשל: בית אבות, קניון",oninput:e=>upd("label",e.target.value)})),
+    isR?h("label",{class:"row"},h("input",{type:"checkbox",id:"pt-active",checked:p.active!==false?true:null,onchange:e=>upd("active",e.target.checked)}),"פעיל (יוצא לאירועים)")
+      :h("div",{class:"field"},h("label",{for:"pt-count",text:"קריאות בחודש בנקודה הזו"}),h("input",{type:"number",id:"pt-count",min:"0",value:String(num(p.count,1)),oninput:e=>upd("count",Math.max(0,num(e.target.value,0)))})),
+    st.pendingDel===p.id?h("div",{class:"confirm"},h("span",null,"למחוק את הנקודה?"),
+      h("button",{class:"btn sm danger",type:"button",onclick:()=>{deletePoint(p.id);st.selPoint=null;st.pendingDel=null;drawDynamic();}},"כן, למחוק"),
+      h("button",{class:"btn sm",type:"button",onclick:()=>{st.pendingDel=null;renderPanel();}},"ביטול"))
+    :h("button",{class:"btn sm danger",type:"button",onclick:()=>{st.pendingDel=p.id;renderPanel();}},"מחק נקודה"));
+}
+function setMode(m){st.mapMode=m;const hint=$("modeHint");hint.hidden=m==="view";
+  hint.textContent=m==="resp"?"לחצו על המפה כדי להוסיף כונן":m==="inc"?"לחצו על המפה כדי להוסיף מוקד קריאות":m==="place"?"לחצו על המפה במרכז הסניף":"";
+  if(map)map.getContainer().style.cursor=m==="view"?"":"crosshair";renderPanel();}
+
+/* ================= branches tab ================= */
+function kpi(lbl,val,hint,cls){return h("div",{class:"stat"+(cls?" "+cls:"")},h("span",{text:lbl}),h("b",{text:val}),hint?h("span",{text:hint}):null);}
+function setField(key,val){const c=cities.find(x=>x.id===selectedId);if(!c)return;c[key]=val;queueCity(c.id);refreshBranch();}
+function setWin(k,f,val){const c=cities.find(x=>x.id===selectedId);if(!c)return;c.win=norm(c).win;c.win[k][f]=val;queueCity(c.id);refreshBranch();}
+function refreshBranch(){renderRail();renderNational();renderBranchResults();}
+function renderNational(){
+  const box=$("national");if(!box)return;
+  let req=0,act=0,old=0,miss=0;
+  cities.forEach(c=>{const r=compute(c);if(r.missing.length){miss++;}else req+=r.required;act+=r.c.active;old+=r.oldStd;});
+  const done=cities.length-miss;
+  box.replaceChildren(h("div",{class:"row",style:"justify-content:space-between;align-items:baseline"},
+      h("h2",null,"יעד הארגון: ",fmt(NATIONAL_TARGET)," כוננים פעילים"),h("span",{class:"muted small",text:`${fmt(done)} מתוך ${fmt(cities.length)} סניפים עם נתונים מלאים`})),
+    h("div",{class:"kpis"},
+      kpi("תקן חדש, סניפים שחושבו",fmt(req),done?`${pct(req/NATIONAL_TARGET)} מהיעד הארצי`:"","hero"),
+      kpi("כוננים פעילים היום",fmt(act),"בכל הסניפים ברשימה"),
+      kpi("תקן קיים לפי תושבים",fmt(old),"3 ל-2,000 בעיר, 3 ל-1,000 בכפרי"),
+      kpi("סניפים שחסרים בהם נתונים",fmt(miss),miss?"הזינו שטח, קריאות וכוננים":"",miss?"warn":"ok")));
+}
+function renderRail(){
+  const rail=$("cityRail");if(!rail)return;rail.replaceChildren();
+  cities.forEach(c=>{const r=compute(c);const [cls,lbl]=branchStatus(r);
+    rail.append(h("button",{class:"city-btn",type:"button","aria-current":c.id===selectedId?"true":"false",onclick:()=>{selectedId=c.id;st.selPoint=null;st.pendingCityDel=null;renderAll();}},
+      h("span",{class:"nm"},c.name),h("span",{class:"pill "+cls,text:lbl}),
+      h("span",{class:"s",text:r.T.label+(r.missing.length?"":` · צריך ${fmt(r.required)} · יש ${fmt(r.c.active)}`)})));});
+  if(!cities.length)rail.append(h("p",{class:"muted"},"אין סניפים עדיין."));
+}
+function chainBox(n,title,txt,dark){return h("div",{class:"chain-box"+(dark?" dark":"")},h("b",{class:"num",text:fmt(n)}),h("strong",{text:title}),h("span",{text:txt}));}
+function renderBranchResults(){
+  const box=$("results");if(!box)return;const c=cities.find(x=>x.id===selectedId);if(!c)return;
+  const r=compute(c);const [cls,lbl]=branchStatus(r);
+  const pill=$("cityPill");pill.className="pill "+cls;pill.textContent=lbl;
+  $("clock").textContent=`יעד: ${secTxt(r.sec)}`;
+  const tgt=h("p",{class:"target-line"},"יעד ",h("b",null,r.T.label),": כונן אחד לפחות תוך ",h("b",null,secTxt(r.sec))," ב-",h("b",null,pct(r.Pr))," מהקריאות, ו-3 כוננים ומעלה ב-",h("b",null,pct(r.Pd)),".");
+  if(r.missing.length){box.replaceChildren(tgt,h("div",{class:"notice"},"כדי לחשב, חסרים: ",h("b",null,r.missing.join(", ")),". אפשר למלא בטופס למטה."));
+    if(r.oldStd)box.append(h("div",{class:"kpis"},kpi("תקן קיים לפי תושבים",fmt(r.oldStd),`3 ל-${fmt(r.T.oldPer)} תושבים`)));}
+  else{
+    const w=r.worst, diff=r.required-r.oldStd;
+    box.replaceChildren(tgt,
+      h("div",{class:"kpis"},
+        kpi("כוננים פעילים להוסיף",fmt(r.gap),r.gap?`כדי לעמוד ביעד גם ב${w.label}`:"הסניף עומד ביעד","hero"),
+        kpi("תקן חדש (לפי קריאות, מרחב וזמן)",fmt(r.required),`הכי הרבה נדרש ב${w.label}`),
+        kpi("תקן קיים (לפי תושבים)",fmt(r.oldStd),r.oldStd?(diff>0?`התקן החדש גבוה ב-${fmt(diff)}`:diff<0?`התקן החדש נמוך ב-${fmt(-diff)}`:"זהה"):"הזינו מספר תושבים"),
+        kpi("כוננים פעילים היום",fmt(r.c.active),isFinite(r.callsPerActive)?`${fmt(r.callsPerActive,1)} קריאות בחודש לכל כונן פעיל`:"")),
+      h("div",null,h("h3",{style:"margin-bottom:8px"},`איך מגיעים ל-${fmt(r.required)} · ${w.label}`),
+        h("div",{class:"chain"},
+          chainBox(Math.ceil(w.nAvail),"כוננים זמינים בכל רגע",`כל נקודה מכוסה כ-${fmt(r.lam,1)} פעמים. כונן מכסה ${fmt(r.a,2)} קמ״ר מתוך ${fmt(r.A,1)}`),
+          h("span",{class:"arrow","aria-hidden":"true",text:"←"}),
+          chainBox(Math.ceil(w.nBranch),"כוננים בסניף",`רק ${pct(w.avail)} נמצאים באזור ופנויים בכל רגע`),
+          h("span",{class:"arrow","aria-hidden":"true",text:"←"}),
+          chainBox(Math.ceil(w.nResp),"כולל אי-היענות",`${pct(1-r.c.responsePct/100)} מהזמינים לא נענים להזנקה`),
+          h("span",{class:"arrow","aria-hidden":"true",text:"←"}),
+          chainBox(r.required,"כולל רזרבה",`${fmt(r.c.reservePct)}% רזרבה`+(r.c.growthPct?` ו-${fmt(r.c.growthPct,1)}% צמיחה`:""),true))),
+      h("div",null,h("h3",{style:"margin-bottom:8px"},"לפי חלון זמן"),
+        h("div",{class:"tbl-wrap"},h("table",null,
+          h("thead",null,h("tr",null,h("th",{text:"חלון"}),h("th",{text:"% מהקריאות"}),h("th",{text:"זמינות כונן (%)"}),h("th",{text:"תקן נדרש"}),h("th",{text:"היענות היום"}),h("th",{text:"יתירות היום"}))),
+          h("tbody",null,r.wins.map(x=>{const cw=norm(c).win[x.k];
+            return h("tr",{class:x===w?"hot":null},h("td",null,x.label,x===w?h("span",{class:"tag",style:"margin-inline-start:6px"},"הכי הרבה נדרש"):null),
+              h("td",null,h("input",{type:"number",id:`w-${x.k}-calls`,min:"0",max:"100",value:String(cw.calls),class:"num","aria-label":`אחוז קריאות ב${x.label}`,oninput:e=>setWin(x.k,"calls",num(e.target.value,0))})),
+              h("td",null,h("input",{type:"number",id:`w-${x.k}-avail`,min:"0",max:"100",value:String(cw.avail),class:"num","aria-label":`זמינות ב${x.label}`,oninput:e=>setWin(x.k,"avail",num(e.target.value,0))})),
+              h("td",{class:"n",text:x.active?fmt(x.nFinal):"—"}),
+              h("td",{class:"n"},h("span",{class:"pill "+(x.pRespNow>=r.Pr?"ok":x.pRespNow>=r.Pr-.1?"warn":"bad"),text:pct(x.pRespNow)})),
+              h("td",{class:"n"},h("span",{class:"pill "+(x.pRedNow>=r.Pd?"ok":x.pRedNow>=r.Pd-.1?"warn":"bad"),text:pct(x.pRedNow)})));})))),
+        h("p",{class:"muted small",style:"margin:6px 0 0"},"היענות = כונן אחד לפחות מגיע בזמן. יתירות = 3 ומעלה מגיעים בזמן. האחוזים \"היום\" מחושבים לפי הכוננים הפעילים שיש עכשיו.")));
+  }
+}
+function renderCities(){
+  const V=$("citiesView");V.replaceChildren();
+  V.append(h("section",{class:"card",id:"national"}));
+  const add=h("button",{class:"btn primary sm",type:"button",onclick:()=>{const id=uid("b");cities.push(Object.assign({id},JSON.parse(JSON.stringify(DEFAULTS))));selectedId=id;queueCity(id);renderAll();const el=$("f-name");if(el){el.focus();el.select();}}},"+ סניף חדש");
+  const rail=h("aside",{class:"rail"},h("div",{class:"row",style:"justify-content:space-between"},h("h2",null,"סניפים"),add),h("div",{class:"rail",id:"cityRail"}));
+  const c=cities.find(x=>x.id===selectedId);let main;
+  if(!c)main=h("div",{class:"card"},h("h2",null,"עדיין אין סניפים"),h("p",{class:"muted"},"לחצו על \"+ סניף חדש\" והזינו את נתוני הסניף."));
+  else{const n=norm(c);
+    const params=h("div",{class:"params"});
+    PARAMS.forEach(p=>{if(p[1]===null){params.append(h("div",{class:"group-lbl",text:p[0]}));return;}const [key,label,help,step,src]=p;
+      const typeDef=key==="targetSec"?TYPES[n.type].sec:key==="respTargetPct"?TYPES[n.type].resp:key==="redTargetPct"?TYPES[n.type].red:null;
+      params.append(h("div",{class:"field"},h("label",{for:"f-"+key},label," ",h("span",{class:"src",text:src})),
+        h("input",{type:"number",id:"f-"+key,min:"0",step:String(step),value:String(n[key]),placeholder:typeDef!=null?String(typeDef):null,class:"num",inputmode:"decimal",oninput:e=>setField(key,num(e.target.value,0))}),
+        h("small",{text:help+(typeDef!=null?` (כרגע ${fmt(typeDef)})`:"")})));
+      if(key==="responsePct"){params.append(h("div",{class:"field"},h("label",{for:"f-vehicle"},"כלי תחבורה עיקרי ",h("span",{class:"src",text:"ציוד"})),
+        h("select",{id:"f-vehicle",onchange:e=>{const v=e.target.value;c.vehicle=v;c.speedKmh=VEHICLES[v].kmh;queueCity(c.id);renderCities();}},
+          Object.entries(VEHICLES).map(([k,v])=>h("option",{value:k,selected:n.vehicle===k?true:null},`${v.label} (${v.kmh} קמ״ש)`))),
+        h("small",{text:"בחירה מעדכנת את המהירות. בבני ברק ובירושלים אופנועים ואופניים הכי משתלמים."})));}
+    });
+    const tbody=h("tbody");
+    n.streets.forEach((s,i)=>{const upd=(k,v)=>{c.streets=norm(c).streets;c.streets[i][k]=v;queueCity(c.id);};
+      tbody.append(h("tr",null,h("td",null,h("input",{type:"text",id:`s-${i}-name`,value:s.name,placeholder:"שם הרחוב או המקום","aria-label":"שם הרחוב",oninput:e=>upd("name",e.target.value)})),
+        h("td",null,h("input",{type:"number",id:`s-${i}-calls`,min:"0",value:String(s.calls),class:"num","aria-label":"קריאות בחודש",oninput:e=>upd("calls",num(e.target.value,0))})),
+        h("td",{class:"n muted",text:n.callsMonth?pct(s.calls/n.callsMonth):"—"}),
+        h("td",null,h("button",{class:"btn sm",type:"button","aria-label":"מחק",onclick:()=>{c.streets=norm(c).streets;c.streets.splice(i,1);queueCity(c.id);renderCities();}},"✕"))));});
+    const del=st.pendingCityDel===c.id?h("div",{class:"confirm"},h("span",{text:`למחוק את ${c.name}?`}),h("button",{class:"btn sm danger",type:"button",onclick:()=>deleteCity(c.id)},"כן, למחוק"),h("button",{class:"btn sm",type:"button",onclick:()=>{st.pendingCityDel=null;renderCities();}},"ביטול"))
+      :h("button",{class:"btn sm danger",type:"button",onclick:()=>{st.pendingCityDel=c.id;renderCities();}},"מחק סניף");
+    const types=h("div",{class:"chips",role:"radiogroup","aria-label":"סוג סניף"},Object.entries(TYPES).map(([k,t])=>h("button",{type:"button",class:"chipbtn",role:"radio","aria-checked":n.type===k?"true":"false","aria-pressed":n.type===k?"true":"false",
+      onclick:()=>{c.type=k;queueCity(c.id);renderCities();}},t.label)));
+    main=h("div",{style:"display:flex;flex-direction:column;gap:16px;min-width:0"},
+      h("section",{class:"card"},
+        h("div",{class:"ctitle"},h("input",{type:"text",id:"f-name",value:n.name,"aria-label":"שם הסניף",oninput:e=>{c.name=e.target.value;queueCity(c.id);renderRail();}}),
+          h("div",{class:"row"},c.fromData?h("span",{class:"tag",text:"נתוני אמת מהדוח"}):null,c.pilot?h("span",{class:"tag",text:"סניף פיילוט"}):null,c.estimate?h("span",{class:"tag",text:"תושבים ושטח: הערכה, לבדוק"}):null,h("span",{class:"pill",id:"cityPill"}))),
+        types,c.pilotNote?h("p",{class:"muted small",style:"margin:0"},c.pilotNote):null,c.dataNote?h("p",{class:"small datanote"},h("b",null,"מקור: "),c.dataNote):null,c.areaNote?h("p",{class:"small datanote"},h("b",null,"שטח: "),c.areaNote):null,
+        h("div",{id:"results",style:"display:flex;flex-direction:column;gap:14px"})),
+      h("section",{class:"card"},h("div",{class:"row",style:"justify-content:space-between"},h("h2",null,"מוקדי קריאות (רחובות ומקומות)"),
+        h("button",{class:"btn primary sm",type:"button",onclick:()=>{c.streets=norm(c).streets;c.streets.push({name:"",calls:0});queueCity(c.id);renderCities();const el=$(`s-${c.streets.length-1}-name`);if(el)el.focus();}},"+ מוקד")),
+        h("p",{class:"muted small",style:"margin:0"},"איפה מתרכזות הקריאות. על המפה הרחוב ייצבע לפי הכיסוי שלו, וההמלצות יתמקדו שם."),
+        h("div",{class:"tbl-wrap"},h("table",null,h("thead",null,h("tr",null,h("th",{text:"רחוב / מקום"}),h("th",{text:"קריאות בחודש"}),h("th",{text:"% מהסניף"}),h("th"))),tbody))),
+      h("section",{class:"card"},h("h2",null,"נתוני הסניף"),h("p",{class:"muted small",style:"margin:0"},"ליד כל נתון מופיע מקור הנתון לפי השיטה."),params,
+        h("div",{class:"row",style:"justify-content:space-between"},h("span",{class:"muted small",id:"saveState",text:mode==="db"?"שינויים נשמרים אוטומטית":"נשמר בדפדפן הזה"}),del)));}
+  V.append(h("div",{class:"cgrid"},rail,main));renderNational();renderRail();renderBranchResults();
+}
+
+/* ================= views ================= */
+function setView(v){view=v;["map","cities","method","admin"].forEach(n=>{$("v-"+n).hidden=n!==v;$("t-"+n).setAttribute("aria-selected",n===v?"true":"false");});
+  try{if(location.hash!=="#"+v)history.replaceState(null,"","#"+v);}catch(e){}
+  if(v==="map"){setTimeout(()=>{if(map)map.invalidateSize();showCityOnMap();},0);}renderAll();}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.v)));
+window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(["map","cities","method","admin"].includes(v)&&v!==view)setView(v);});
+function renderAll(){
+  if(view==="cities")renderCities();
+  if(view==="map")showCityOnMap();
+}
+// redraw map colours when the theme changes
+try{window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{drawNational();drawOsm();drawTowns();drawAllPts();if(curData){drawBase(curData);drawDynamic();}});
+  new MutationObserver(()=>{drawNational();drawOsm();drawTowns();drawAllPts();if(curData){drawBase(curData);drawDynamic();}}).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});}catch(e){}
+
+/* ================= boot ================= */
+function sortCities(){cities.sort((a,b)=>String(a.name).localeCompare(String(b.name),"he"));}
+function useLocal(msg){mode="local";cities=lsGet(LS_CITIES);points=lsGet(LS_POINTS);sortCities();if(!selectedId)selectedId=cities[0]?.id||null;if(msg)showBanner(msg);renderAll();}
+function editing(){const a=document.activeElement;return a&&(a.tagName==="INPUT"||a.tagName==="SELECT");}
+function startData(){
+  db.collection("cities").onSnapshot(snap=>{showBanner("");
+    const local=new Map(cities.map(c=>[c.id,c]));
+    cities=snap.docs.map(doc=>Object.assign({},doc.data(),{id:doc.id})).map(c=>dirty[c.id]&&local.has(c.id)?local.get(c.id):c);
+    for(const c of local.values())if(dirty[c.id]&&!cities.some(x=>x.id===c.id))cities.push(c);
+    sortCities();if(!selectedId||!cities.some(c=>c.id===selectedId))selectedId=cities[0]?.id||null;
+    if(view==="cities"&&editing()){renderRail();renderBranchResults();}else renderAll();
+  },e=>{showLogin(e&&e.code==="permission-denied"?"החשבון הזה לא מורשה. בקשו ממנהל המערכת להוסיף אותו.":"אין גישה לנתונים: "+((e&&e.message)||""));});
+  db.collection("points").onSnapshot(snap=>{
+    const pendingLocal=points.filter(p=>saveTimers[p.id]&&!snap.docs.some(d=>d.id===p.id));
+    points=snap.docs.map(doc=>Object.assign({},doc.data(),{id:doc.id})).concat(pendingLocal);
+    if(view==="map"){if(editing())scheduleDrawQuiet();else scheduleDraw();}
+  },()=>{});
+  dataReadyResolve();
+}
+function showLogin(msg){$("login").hidden=false;if(msg)$("loginMsg").textContent=msg;}
+function boot(){
+  const start=location.hash.slice(1);if(["map","cities","method","admin"].includes(start))view=start;
+  ["map","cities","method","admin"].forEach(n=>{$("v-"+n).hidden=n!==view;$("t-"+n).setAttribute("aria-selected",n===view?"true":"false");});
+  initMap();
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!window.firebase){useLocal("מצב הדגמה: Firebase עוד לא מוגדר, והנתונים נשמרים רק בדפדפן הזה.");dataReadyResolve();return;}
+  firebase.initializeApp(cfg);const auth=firebase.auth();
+  $("loginBtn").addEventListener("click",()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});
+    auth.signInWithPopup(p).catch(e=>{if(e&&(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment"))auth.signInWithRedirect(p);else $("loginMsg").textContent="הכניסה נכשלה: "+((e&&e.message)||"");});});
+  $("logoutBtn").addEventListener("click",()=>auth.signOut().then(()=>location.reload()));
+  auth.onAuthStateChanged(u=>{
+    if(!u){showLogin();return;}
+    $("login").hidden=true;$("userbox").hidden=false;$("userEmail").textContent=u.email||"";
+    db=firebase.firestore();mode="db";startData();
+  });
+}
+/* admin: import / export */
+$("importBtn").addEventListener("click",async()=>{
+  const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
+  let d;try{d=JSON.parse(await f.text());}catch(e){msg.textContent="הקובץ לא תקין.";return;}
+  try{
+    msg.textContent="מייבא…";
+    if(mode==="db"){
+      const ops=[];
+      Object.entries(d.branches||{}).forEach(([id,v])=>ops.push(["cities",id,v]));
+      Object.entries(d.points||{}).forEach(([id,v])=>ops.push(["points",id,v]));
+      if(d.imported)ops.push(["imported","points",{json:JSON.stringify(d.imported),updatedAt:Date.now()}]);
+      if(d.towns)ops.push(["imported","towns",{json:JSON.stringify(d.towns),updatedAt:Date.now()}]);
+      for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
+      msg.textContent=`יובאו ${ops.length} רשומות. מרעננים…`;
+    }else{
+      lsSet(LS_CITIES,Object.entries(d.branches||{}).map(([id,v])=>Object.assign({id},v)));
+      lsSet(LS_POINTS,Object.entries(d.points||{}).map(([id,v])=>Object.assign({id},v)));
+      if(d.imported)localStorage.setItem("responders-imported-points",JSON.stringify(d.imported));
+      if(d.towns)localStorage.setItem("responders-imported-towns",JSON.stringify(d.towns));
+      msg.textContent="יובא לדפדפן הזה (מצב הדגמה). מרעננים…";
+    }
+    setTimeout(()=>location.reload(),1200);
+  }catch(e){msg.textContent="הייבוא נכשל: "+((e&&e.message)||"");}
+});
+$("exportBtn").addEventListener("click",()=>{
+  const out={version:1,exportedAt:new Date().toISOString(),branches:{},points:{}};
+  cities.forEach(c=>{const v=Object.assign({},c);delete v.id;out.branches[c.id]=v;});
+  points.forEach(p=>{const v=Object.assign({},p);delete v.id;out.points[p.id]=v;});
+  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>[p.city,p.type==="responder"?"r":"i",p.lat,p.lng,p.count])};
+  if(TOWNS)out.towns=TOWNS;
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
+  a.download="responders-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
+});
+let quietTimer=null;
+function scheduleDrawQuiet(){clearTimeout(quietTimer);quietTimer=setTimeout(()=>{if(!editing())drawDynamic();},1500);}
+boot();
+})();
+</script>
+</body>
+</html>
