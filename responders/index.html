@@ -148,7 +148,7 @@ input[type=number],input[type=text],select{font:inherit;color:var(--fg);backgrou
 .mk-veh.sel{outline:3px solid var(--fg);outline-offset:1px}
 .legend .mk-veh{width:20px;height:20px}
 .legend .mk-veh svg{width:14px;height:14px}
-.mk-rec{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;border:2px dashed #fff;display:grid;place-items:center;font:700 12px var(--f-body);box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.mk-rec{width:30px;height:30px;border-radius:50%;background:#ffe600;color:#111;border:3px solid #111;display:grid;place-items:center;font:800 13px var(--f-body);box-shadow:0 0 0 3px #ffe600,0 2px 8px rgba(0,0,0,.6);box-sizing:border-box}
 .mk-inc{border-radius:50%;background:color-mix(in srgb,var(--bad) 80%,transparent);border:2px solid #fff;color:#fff;display:grid;place-items:center;font:700 11px var(--f-body);box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .mk-inc.sel{outline:3px solid var(--brand);outline-offset:1px}
 .mk-branch{transform:translate(-50%,-50%);width:max-content;max-width:180px;padding:3px 9px;border-radius:99px;font:700 12px var(--f-body);color:#fff;background:var(--muted);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap;cursor:pointer;direction:rtl}
@@ -687,7 +687,7 @@ function drawDynamic(){
   a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע"+(p.num?" "+p.num:""):"כונן")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
-  if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
+  if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
     .bindTooltip(`המלצה ${i+1}: ${q.n>1?fmt(q.n)+" כוננים":"כונן אחד"}${q.street?" ליד "+q.street:""}`,{direction:"top"}).addTo(layers.recs);});
   drawBranches();drawAllPts();renderPanel();
 }
