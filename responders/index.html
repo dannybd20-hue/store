@@ -273,6 +273,7 @@ td input{width:100%;min-width:70px}
       <h2>ניהול נתונים</h2>
       <p class="muted">ייבוא קובץ נתונים (סניפים, כוננים ואירועים ברמת רחוב) לבסיס הנתונים המשותף, או הורדת גיבוי של כל הנתונים.</p>
       <div class="field"><label for="importFile">קובץ ייבוא (JSON)</label><input type="file" id="importFile" accept=".json,application/json"></div>
+      <label class="row" style="gap:8px;margin:8px 0"><input type="checkbox" id="importReplace"> למחוק את כל הנתונים הקיימים לפני הייבוא (סניפים, כוננים ואירועים)</label>
       <div class="row"><button class="btn primary" id="importBtn" type="button">ייבוא</button><button class="btn" id="exportBtn" type="button">הורדת גיבוי</button></div>
       <p class="small" id="adminMsg" role="status"></p>
     </div></div>
@@ -1015,8 +1016,12 @@ $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
   let d;try{d=JSON.parse(await f.text());}catch(e){msg.textContent="הקובץ לא תקין.";return;}
   try{
+    const replace=$("importReplace").checked||d.replaceAll===true;
+    if(replace&&!confirm("כל הנתונים הקיימים יימחקו ויוחלפו בתוכן הקובץ. להמשיך?")){msg.textContent="בוטל.";return;}
     msg.textContent="מייבא…";
     if(mode==="db"){
+      if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();
+        for(let i=0;i<snap.docs.length;i+=400){const b=db.batch();snap.docs.slice(i,i+400).forEach(x=>b.delete(x.ref));await b.commit();}}}
       const ops=[];
       Object.entries(d.branches||{}).forEach(([id,v])=>ops.push(["cities",id,v]));
       Object.entries(d.points||{}).forEach(([id,v])=>ops.push(["points",id,v]));
@@ -1025,6 +1030,7 @@ $("importBtn").addEventListener("click",async()=>{
       for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
       msg.textContent=`יובאו ${ops.length} רשומות. מרעננים…`;
     }else{
+      if(replace){localStorage.removeItem("responders-imported-points");localStorage.removeItem("responders-imported-towns");}
       lsSet(LS_CITIES,Object.entries(d.branches||{}).map(([id,v])=>Object.assign({id},v)));
       lsSet(LS_POINTS,Object.entries(d.points||{}).map(([id,v])=>Object.assign({id},v)));
       if(d.imported)localStorage.setItem("responders-imported-points",JSON.stringify(d.imported));
