@@ -687,8 +687,8 @@ function drawDynamic(){
   a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע"+(p.num?" "+p.num:""):"כונן")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
-  if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
-    .bindTooltip(`המלצה ${i+1}: ${q.n>1?fmt(q.n)+" כוננים":"כונן אחד"}${q.street?" ליד "+q.street:""}`,{direction:"top"}).addTo(layers.recs);});
+  if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">+'+q.n+"</div>"})})
+    .bindTooltip(`המלצה ${i+1}: להוסיף כאן ${q.n>1?fmt(q.n)+" כוננים פעילים":"כונן פעיל אחד"}, כלומר כוננים שגרים או עומדים עד ${fmt(a.R)} מ׳ מהנקודה. ככה האירועים באזור יקבלו ${fmt(a.k)} כוננים בטווח.`,{direction:"top"}).addTo(layers.recs);});
   drawBranches();drawAllPts();renderPanel();
 }
 function movePoint(id,ll){const p=points.find(x=>x.id===id);if(!p)return;p.lat=+ll.lat.toFixed(6);p.lng=+ll.lng.toFixed(6);savePoint(p);scheduleDraw();}
@@ -799,7 +799,7 @@ function renderPanel(){
   // recommendations
   if(a.recs.length){
     P.append(h("div",{class:"box"},h("h3",null,"איפה להוסיף כוננים"),
-      h("p",{class:"muted small",style:"margin:0"},"לפי סדר חשיבות. ×3 על המפה = 3 כוננים באותו אזור. לחיצה מקרבת את המפה למיקום."),
+      h("p",{class:"muted small",style:"margin:0"},"לפי סדר חשיבות. העיגול הצהוב +3 על המפה = להוסיף 3 כוננים פעילים באותה נקודה. השם הוא היישוב הקרוב. לחיצה מקרבת את המפה למיקום."),
       h("ol",{class:"reclist"},a.recs.map((q,i)=>h("li",null,h("button",{type:"button",onclick:()=>map.setView([q.lat,q.lng],17)},
         h("span",{class:"recn",text:String(i+1)}),h("span",{text:(q.street?"ליד "+q.street:"מיקום על המפה")}),h("span",{class:"muted small num",text:q.n>1?fmt(q.n)+" כוננים":"כונן 1"})))))));
   } else P.append(h("div",{class:"box"},h("span",{class:"pill ok",text:"כל הנקודות בעיר מכוסות לפי היעד"})));
