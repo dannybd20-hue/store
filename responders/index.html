@@ -471,7 +471,7 @@ const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_stre
 let IMPORTED=[],IMP_PERIOD="";
 let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
 const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
-  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="r"?"responder":"incident",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",active:true,imported:true}));return d;}).catch(()=>null);
+  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="i"?"incident":"responder",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",active:q[1]!=="g",imported:true}));return d;}).catch(()=>null);
 const allPoints=()=>points.concat(IMPORTED);
 async function readImported(key){
   if(mode==="db"){const d=await db.collection("imported").doc(key).get();if(!d.exists)throw 0;return JSON.parse(d.data().json);}
@@ -613,7 +613,8 @@ function drawAllPts(){
   IMPORTED.forEach(p=>{if(p.city===selectedId)return;
     if(p.type==="incident"){if(detail&&vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);
       else if(!detail)L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);}
-    else L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);});}
+    else if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.active?(p.vehicle==="m"?"#1d4ed8":"#15803d"):"#8a8f98",fillOpacity:p.active?.9:.55,interactive:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
   if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
@@ -677,7 +678,7 @@ function drawDynamic(){
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
-  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע":"כונן")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
+  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע":"כונן")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
   if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
@@ -745,7 +746,7 @@ function renderPanel(){
       cities.map(c=>{const [cls,lbl]=branchStatus(compute(c));return h("option",{value:c.id,selected:c.id===selectedId?true:null},`${c.name} · ${lbl}`);}))));
   if(IMPORTED.length)P.append(h("div",{class:"box"},h("h3",null,"כתובות מהדוח על המפה"),
     h("div",{class:"legend"},h("span",{class:"mk-uh lg"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",icoEl(true),"כונן עם אופנוע, לפי הרחוב שבו הוא גר",icoEl(false),"כונן (תיק חובש), לפי הרחוב שבו הוא גר"),
-    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים ו-${fmt(IMPORTED.filter(p=>p.type==="responder").length)} כוננים פעילים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
+    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים, ${fmt(IMPORTED.filter(p=>p.type==="responder"&&p.active).length)} כוננים פעילים ו-${fmt(IMPORTED.filter(p=>p.type==="responder"&&!p.active).length)} כוננים רשומים נוספים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בזום רחוק: ירוק = כונן פעיל, כחול = כונן פעיל עם אופנוע, אפור = רשום. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
   if(TOWNS){const tt=TOWNS.towns;P.append(h("div",{class:"box"},h("h3",null,"אזור ירושלים, לפי יישוב"),
     h("div",{class:"stats"},stat("אירועים בחודש באזור",fmt(tt.reduce((a,t)=>a+t[3],0))),stat("כוננים פעילים שגרים באזור",fmt(tt.reduce((a,t)=>a+t[4],0)))),
     h("p",{class:"muted small",style:"margin:0"},`מדוח היציאה לאירועים, ${TOWNS.period}. כל עיגול הוא יישוב: הגודל לפי מספר האירועים, והצבע לפי כמה אירועים יש לכל כונן פעיל שגר שם (ירוק עד 8, כתום עד 15, אדום מעל 15 או בלי כוננים). בירושלים כל העיר היא עיגול אחד עד שהכתובות יומרו לנקודות ברמת רחוב.`)));
@@ -776,9 +777,9 @@ function renderPanel(){
     stat(`קריאות עם ${fmt(a.k)}+ כוננים בטווח`,fmt(a.covFull*100)+"%",cls),
     stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act)),
     stat("אחרי ההוספה",fmt(a.covAfter*100)+"%","ok")));
-  const impR=a.resp.filter(p=>p.imported).length,impI=IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").length;
-  if(impR||impI)P.append(h("p",{class:"small datanote"},h("b",null,"מהדוח: "),`${fmt(impR)} כוננים פעילים ו-${fmt(impI)} רחובות עם אירועים (${IMP_PERIOD}). המיקום ברמת רחוב, בלי שמות. כתובות שלא נמצאו במפה עדיין לא מופיעות.`));
-  if(a.resp.length<r.c.active)P.append(h("p",{class:"muted small",style:"margin:0"},`בנתוני הסניף רשומים ${fmt(r.c.active)} כוננים פעילים, ועל המפה מוקמו ${fmt(a.resp.length)}. כדאי למקם את כולם כדי שהחישוב יהיה מדויק.`));
+  const impR=a.resp.filter(p=>p.imported&&p.active!==false).length,impG=a.resp.filter(p=>p.imported&&p.active===false).length,impI=IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").length;
+  if(impR||impI)P.append(h("p",{class:"small datanote"},h("b",null,"מהדוח: "),`${fmt(impR)} כוננים פעילים${impG?`, ${fmt(impG)} רשומים לא פעילים`:""} ו-${fmt(impI)} רחובות עם אירועים (${IMP_PERIOD}). המיקום ברמת רחוב, בלי שמות. כתובות שלא נמצאו במפה עדיין לא מופיעות.`));
+  if(act<r.c.active)P.append(h("p",{class:"muted small",style:"margin:0"},`בנתוני הסניף רשומים ${fmt(r.c.active)} כוננים פעילים, ועל המפה מוקמו ${fmt(act)}. כדאי למקם את כולם כדי שהחישוב יהיה מדויק.`));
   if(a.unmatched.length&&!(curData&&curData.synthetic))P.append(h("p",{class:"small",style:"margin:0;color:var(--warn)"},"מוקדים מהטבלה שלא נמצאו במפה: "+a.unmatched.join(", ")+". בדקו את האיות."));
   // tools
   const modes=[["view","צפייה"],["resp","+ כונן"],["inc","+ מוקד קריאות"]];
@@ -1031,7 +1032,7 @@ $("exportBtn").addEventListener("click",()=>{
   const out={version:1,exportedAt:new Date().toISOString(),branches:{},points:{}};
   cities.forEach(c=>{const v=Object.assign({},c);delete v.id;out.branches[c.id]=v;});
   points.forEach(p=>{const v=Object.assign({},p);delete v.id;out.points[p.id]=v;});
-  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>[p.city,p.type==="responder"?"r":"i",p.lat,p.lng,p.count])};
+  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?[p.city,"i",p.lat,p.lng,p.count]:[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle])};
   if(TOWNS)out.towns=TOWNS;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
   a.download="responders-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
