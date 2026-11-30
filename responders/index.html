@@ -44,6 +44,9 @@ html,body{margin:0}
 .login-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;max-width:360px;width:100%;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
 .login-card img{background:#fff;border-radius:12px;padding:8px}
 .userbox{display:flex;gap:8px;align-items:center;font-size:.85rem;opacity:.9}
+.online{font-size:.85rem;background:rgba(255,255,255,.15);border-radius:99px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+.online.many{background:#1d7a46;color:#fff}
+.online.many::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#6fd49a;margin-inline-end:6px}
 .userbox button{appearance:none;border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:3px 10px;font:inherit;cursor:pointer}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -132,6 +135,18 @@ input[type=number],input[type=text],select{font:inherit;color:var(--fg);backgrou
 .mk-resp{width:18px;height:18px;border-radius:50%;background:var(--resp);border:2.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .mk-resp.off{background:var(--resp-off)}
 .mk-resp.sel{outline:3px solid var(--brand);outline-offset:1px}
+.mk-uh{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.mk-uh svg{width:100%;height:100%;display:block}
+.mk-uh.out{opacity:.35;filter:grayscale(1)}
+.mk-uh.lg{width:20px;height:20px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23e8661c'%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(60 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(120 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(180 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(240 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(300 12 12)'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='3.1' fill='%23fff'/%3E%3C/svg%3E")}
+.map-toggle{appearance:none;background:#fff;color:#17202b;border:2px solid rgba(0,0,0,.2);border-radius:6px;padding:6px 10px;font:700 13px var(--f-body);cursor:pointer;direction:rtl;background-clip:padding-box}
+.map-toggle[aria-pressed="true"]{background:#1f4f8f;color:#fff}
+.mk-veh{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);box-sizing:border-box}
+.mk-veh svg{width:17px;height:17px;display:block}
+.mk-veh.moto{background:#1f4f8f}.mk-veh.bag{background:#e8661c}.mk-veh.off{background:#8a94a1}
+.mk-veh.sel{outline:3px solid var(--fg);outline-offset:1px}
+.legend .mk-veh{width:20px;height:20px}
+.legend .mk-veh svg{width:14px;height:14px}
 .mk-rec{width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;border:2px dashed #fff;display:grid;place-items:center;font:700 12px var(--f-body);box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .mk-inc{border-radius:50%;background:color-mix(in srgb,var(--bad) 80%,transparent);border:2px solid #fff;color:#fff;display:grid;place-items:center;font:700 11px var(--f-body);box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .mk-inc.sel{outline:3px solid var(--brand);outline-offset:1px}
@@ -205,7 +220,7 @@ td input{width:100%;min-width:70px}
         <span class="logo"><img alt="איחוד הצלה" src="logo.png"></span>
         <div><h1>פריסת כוננים · יעד הגעה</h1><div class="sub" id="hdrSub">תקינה לפי קריאות, מרחב וזמן · מחלקת שעת חירום</div></div>
       </div>
-      <div class="row" style="gap:10px"><span class="userbox" id="userbox" hidden><span id="userEmail"></span><button type="button" id="logoutBtn">יציאה</button></span><span class="clock" id="clock">יעד: 90 שניות</span></div>
+      <div class="row" style="gap:10px"><span class="online" id="online" hidden title=""></span><span class="userbox" id="userbox" hidden><span id="userEmail"></span><button type="button" id="logoutBtn">יציאה</button></span><span class="clock" id="clock">יעד: 90 שניות</span></div>
     </div>
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="t-map" data-v="map" aria-selected="true">מפת פריסה</button>
@@ -383,7 +398,7 @@ function status(cov,P){if(cov>=P)return["ok","עומד ביעד"];if(cov>=P-0.15
 let db=null, mode="local";
 let cities=[], points=[], selectedId=null, view="map";
 const st={mapMode:"view",selPoint:null,selPlace:null,selTown:null,zoomPick:false,fitted:false,pendingDel:null,pendingCityDel:null,pendingInc:null,
-  layers:{labels:true,cover:true,gaps:true,recs:true,towns:true,addr:true}};
+  layers:{labels:true,cover:true,area:true,gaps:true,recs:true,towns:true,addr:true}};
 const saveTimers={}, writing={}, dirty={};
 function lsGet(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[];}catch(e){return[];}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -456,7 +471,7 @@ const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_stre
 let IMPORTED=[],IMP_PERIOD="";
 let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
 const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
-  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="r"?"responder":"incident",lat:q[2],lng:q[3],count:q[4],active:true,imported:true}));return d;}).catch(()=>null);
+  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="r"?"responder":"incident",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",active:true,imported:true}));return d;}).catch(()=>null);
 const allPoints=()=>points.concat(IMPORTED);
 async function readImported(key){
   if(mode==="db"){const d=await db.collection("imported").doc(key).get();if(!d.exists)throw 0;return JSON.parse(d.data().json);}
@@ -551,7 +566,12 @@ function initMap(){
   ["nat","osm","towns","allPts","base","cover","streets","gaps","natPlaces","incidents","resp","recs","labels","natLabels","branches"].forEach(n=>layers[n]=L_.layerGroup().addTo(map));
   map.on("click",onMapClick);map.on("zoomend moveend",updateLabels);let lastZ=null,lastSB=null;map.on("zoomend",()=>{const z=map.getZoom()>=10;if(z!==lastZ){lastZ=z;drawBranches();}
     const zz=map.getZoom(),sb=zz>=16?3:zz>=15?2:zz>=14?1:0;if(sb!==lastSB){lastSB=sb;drawOsm();}});
+  let mvT=null;map.on("moveend",()=>{clearTimeout(mvT);mvT=setTimeout(drawAllPts,150);});
   map.createPane("labelsPane").style.zIndex=450;
+  const Tg=L_.Control.extend({options:{position:"topleft"},onAdd(){const b=L_.DomUtil.create("button","map-toggle");b.type="button";b.id="circlesBtn";
+    const sync=()=>{b.textContent=st.layers.cover?"הסתר עיגולים":"הצג עיגולים";b.setAttribute("aria-pressed",st.layers.cover?"false":"true");};sync();
+    L_.DomEvent.disableClickPropagation(b);b.addEventListener("click",()=>{st.layers.cover=!st.layers.cover;st.layers.area=st.layers.cover;sync();const cb=$("ly-cover");if(cb)cb.checked=st.layers.cover;
+      if(curData)drawBase(curData);drawDynamic();});return b;}});new Tg().addTo(map);
   osmP.then(d=>{if(d){drawOsm();curKey=null;scheduleDraw();showCityOnMap();}});
   impP.then(d=>{if(d){drawAllPts();st.fitted=false;if(!st.zoomPick)fitOverview();scheduleDraw();}});
   geoP.then(g=>{if(g){drawNational();if(!cities.some(c=>branchCenter(c)))map.fitBounds(g.bounds);renderAll();}});
@@ -560,7 +580,7 @@ function initMap(){
 function drawBase(d){
   layers.base.clearLayers();layers.labels.clearLayers();
   const edge=cssVar("--map-street-edge"),street=cssVar("--map-street"),major=cssVar("--map-major"),bd=cssVar("--map-boundary");
-  if(d.boundary.length&&d.boundary[0].length)L_.polygon(d.boundary,{renderer,color:bd,weight:2,dashArray:"6 6",fill:true,fillColor:bd,fillOpacity:0.04,interactive:false}).addTo(layers.base);
+  if(st.layers.area!==false&&d.boundary.length&&d.boundary[0].length)L_.polygon(d.boundary,{renderer,color:bd,weight:2,dashArray:"6 6",fill:true,fillColor:bd,fillOpacity:0.04,interactive:false}).addTo(layers.base);
   const W=[0,7,5,3];
   [3,2,1].forEach(cls=>{d.streets.forEach(s=>{if(s.h!==cls)return;
     L_.polyline(s.c,{renderer,color:edge,weight:W[cls]+2,interactive:false}).addTo(layers.base);});
@@ -589,10 +609,11 @@ function drawOsm(){
   updateLabels();}
 function drawAllPts(){
   if(!map)return;layers.allPts.clearLayers();if(!st.layers.addr||!IMPORTED.length)return;
-  const bad=cssVar("--bad"),cov=cssVar("--cover");
+  const bad=cssVar("--bad"),cov=cssVar("--cover");const detail=map.getZoom()>=14,vb=map.getBounds().pad(0.2);
   IMPORTED.forEach(p=>{if(p.city===selectedId)return;
-    if(p.type==="incident")L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);
-    else L_.circleMarker([p.lat,p.lng],{renderer,radius:3.5,color:"#fff",weight:1,fillColor:cov,fillOpacity:.9,interactive:false}).addTo(layers.allPts);});}
+    if(p.type==="incident"){if(detail&&vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);
+      else if(!detail)L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);}
+    else L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
   if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
@@ -623,7 +644,17 @@ function updateLabels(){
   const z=map.getZoom();
   curData.labelMarkers.forEach(o=>{if((o.h<3&&z>=14)||z>=16){o.m.addTo(layers.labels);const el=o.m.getElement();if(el){const lab=el.querySelector(".st-label");if(lab)lab.textContent=o.n;}}});
 }
-function respIcon(p){return L_.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:'<div class="mk-resp'+(p.active===false?" off":"")+(st.selPoint===p.id?" sel":"")+'"></div>'});}
+const ICON_MOTO='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="18" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><path d="M6 16l4-6h5l3 6M11 10l-1.2-3H7.5M15 10l2-3h2.2" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_BAG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6V8" fill="none" stroke="#fff" stroke-width="1.9"/><rect x="4.5" y="8" width="15" height="11.5" rx="2.2" fill="#fff"/><path d="M12 10.6v6.3M8.85 13.75h6.3" stroke="#e8661c" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const UH_PETALS=[0,60,120,180,240,300].map(a=>'<ellipse cx="12" cy="6.6" rx="3.3" ry="5.6" transform="rotate('+a+' 12 12)"/>').join("");
+const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#e8661c" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#e8661c">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
+function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
+  return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
+function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
+  return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+'</div>'});}
+function icoEl(m){const e=document.createElement("span");e.className="mk-veh "+(m?"moto":"bag");e.innerHTML=m?ICON_MOTO:ICON_BAG;return e;}
+function respIcon(p){return vehIcon(p,st.selPoint===p.id);}
+function _oldRespIcon(p){return L_.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:'<div class="mk-resp'+(p.active===false?" off":"")+(st.selPoint===p.id?" sel":"")+'"></div>'});}
 function incIcon(p){const n=Math.max(1,num(p.count,1)),s=Math.round(Math.min(44,18+Math.sqrt(n)*3));
   return L_.divIcon({className:"",iconSize:[s,s],iconAnchor:[s/2,s/2],html:'<div class="mk-inc'+(st.selPoint===p.id?" sel":"")+'" style="width:'+s+'px;height:'+s+'px">'+fmt(n)+'</div>'});}
 function drawDynamic(){
@@ -641,12 +672,12 @@ function drawDynamic(){
   if(st.layers.gaps)a.demand.forEach(p=>{if(p.kind!=="grid"||p.cov>=p.req)return;const [lat,lng]=curData.ll(p.x,p.y);
     L_.circleMarker([lat,lng],{renderer,radius:4,weight:1.5,color:p.cov===0?bad:warn,opacity:.8,fill:false,interactive:false}).addTo(layers.gaps);});
   IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inside=!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R;
-    L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(3.5,Math.min(14,2.5+Math.sqrt(p.count)*2.2)),color:"#fff",weight:1,fillColor:inside?bad:cssVar("--muted"),fillOpacity:inside?.75:.35})
+    L_.marker([p.lat,p.lng],{icon:uhIcon(p,inside),keyboard:false,zIndexOffset:300})
       .bindTooltip(`${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`+(inside?"":" · מחוץ לשטח הסניף, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
-  a.resp.filter(p=>p.imported).forEach(p=>L_.circleMarker([p.lat,p.lng],{renderer,radius:5,color:"#fff",weight:1.5,fillColor:cov,fillOpacity:1}).bindTooltip("כונן פעיל (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
+  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע":"כונן")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
   if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[26,26],iconAnchor:[13,13],html:'<div class="mk-rec">'+(q.n>1?"×"+q.n:i+1)+"</div>"})})
@@ -713,7 +744,7 @@ function renderPanel(){
     h("select",{id:"branchPick",onchange:e=>{selectedId=e.target.value;st.selPoint=null;st.zoomPick=true;renderAll();}},
       cities.map(c=>{const [cls,lbl]=branchStatus(compute(c));return h("option",{value:c.id,selected:c.id===selectedId?true:null},`${c.name} · ${lbl}`);}))));
   if(IMPORTED.length)P.append(h("div",{class:"box"},h("h3",null,"כתובות מהדוח על המפה"),
-    h("div",{class:"legend"},h("span",{class:"sw",style:"background:var(--bad)"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",h("span",{class:"sw",style:"background:var(--resp);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)"}),"כונן פעיל, לפי הרחוב שבו הוא גר"),
+    h("div",{class:"legend"},h("span",{class:"mk-uh lg"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",icoEl(true),"כונן עם אופנוע, לפי הרחוב שבו הוא גר",icoEl(false),"כונן (תיק חובש), לפי הרחוב שבו הוא גר"),
     h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים ו-${fmt(IMPORTED.filter(p=>p.type==="responder").length)} כוננים פעילים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
   if(TOWNS){const tt=TOWNS.towns;P.append(h("div",{class:"box"},h("h3",null,"אזור ירושלים, לפי יישוב"),
     h("div",{class:"stats"},stat("אירועים בחודש באזור",fmt(tt.reduce((a,t)=>a+t[3],0))),stat("כוננים פעילים שגרים באזור",fmt(tt.reduce((a,t)=>a+t[4],0)))),
@@ -769,10 +800,11 @@ function renderPanel(){
   const tg=(k,l)=>h("label",null,h("input",{type:"checkbox",id:"ly-"+k,checked:st.layers[k]?true:null,onchange:e=>{st.layers[k]=e.target.checked;if(k==="labels")updateLabels();else if(k==="towns")drawTowns();else if(k==="addr")drawAllPts();else drawDynamic();}}),l);
   P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("cover","טווח הגעה סביב כל כונן"),tg("gaps","אזורים מיושבים בלי כונן בטווח"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
     h("div",{class:"legend"},
-      h("span",{class:"sw",style:"background:var(--resp);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)"}),"כונן פעיל",
+      icoEl(true),"כונן עם אופנוע",
+      icoEl(false),"כונן (תיק חובש)",
       h("span",{class:"sw",style:"background:var(--resp-off)"}),"כונן לא פעיל",
       h("span",{class:"sw",style:"background:var(--brand)"}),"מיקום מומלץ לכונן חדש",
-      h("span",{class:"sw",style:"background:var(--bad)"}),"רחוב עם אירועים מהדוח (גודל = אירועים בחודש), או מוקד שהוספתם",
+      h("span",{class:"mk-uh lg"}),"רחוב עם אירועים מהדוח (גודל = אירועים בחודש)",h("span",{class:"sw",style:"background:var(--bad)"}),"מוקד קריאות שהוספתם",
       h("span",{class:"sw",style:"background:transparent;border:2px solid var(--bad);width:12px;height:12px"}),"אזור מיושב בלי כונן בטווח",
       h("span",{class:"sw line",style:"background:var(--ok)"}),"מוקד מהטבלה, מכוסה",
       h("span",{class:"sw line",style:"background:var(--warn)"}),"רחוב מכוסה חלקית",
@@ -785,6 +817,8 @@ function pointEditor(p){
       h("button",{class:"btn sm",type:"button",onclick:()=>{st.selPoint=null;drawDynamic();}},"סגור")),
     h("div",{class:"field"},h("label",{for:"pt-label",text:isR?"שם או מספר כונן":"כתובת או תיאור"}),
       h("input",{type:"text",id:"pt-label",value:p.label||"",placeholder:isR?"לא חובה":"למשל: בית אבות, קניון",oninput:e=>upd("label",e.target.value)})),
+    isR?h("div",{class:"field"},h("label",{for:"pt-veh",text:"סוג כונן"}),h("select",{id:"pt-veh",onchange:e=>upd("vehicle",e.target.value)},
+      h("option",{value:"b",selected:p.vehicle!=="m"?true:null},"כונן (תיק חובש)"),h("option",{value:"m",selected:p.vehicle==="m"?true:null},"כונן עם אופנוע"))):null,
     isR?h("label",{class:"row"},h("input",{type:"checkbox",id:"pt-active",checked:p.active!==false?true:null,onchange:e=>upd("active",e.target.checked)}),"פעיל (יוצא לאירועים)")
       :h("div",{class:"field"},h("label",{for:"pt-count",text:"קריאות בחודש בנקודה הזו"}),h("input",{type:"number",id:"pt-count",min:"0",value:String(num(p.count,1)),oninput:e=>upd("count",Math.max(0,num(e.target.value,0)))})),
     st.pendingDel===p.id?h("div",{class:"confirm"},h("span",null,"למחוק את הנקודה?"),
@@ -938,6 +972,20 @@ function startData(){
   },()=>{});
   dataReadyResolve();
 }
+/* who is on the site now: each signed-in viewer refreshes a presence doc every 45 s */
+function startPresence(u){
+  const ref=db.collection("presence").doc(u.uid);
+  const beat=()=>ref.set({email:u.email||"",name:u.displayName||"",lastSeen:Date.now(),view:view}).catch(()=>{});
+  beat();setInterval(beat,45000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)beat();});
+  window.addEventListener("pagehide",()=>{ref.set({email:u.email||"",name:u.displayName||"",lastSeen:0}).catch(()=>{});});
+  let last=[];const render=()=>{const now=Date.now();const on=last.filter(d=>now-d.lastSeen<120000);
+    const el=$("online");el.hidden=false;const others=on.filter(d=>d.id!==u.uid);
+    const names=on.map(d=>(d.id===u.uid?"אתה":(d.name||d.email||"משתמש"))).join(", ");
+    el.textContent=others.length?`מחוברים עכשיו: ${on.length}`:"רק אתה מחובר";el.title=names;el.classList.toggle("many",others.length>0);
+    el.onclick=()=>{el.textContent=others.length?("מחוברים: "+names):"רק אתה מחובר";};};
+  db.collection("presence").onSnapshot(snap=>{last=snap.docs.map(d=>Object.assign({id:d.id},d.data()));render();},()=>{});
+  setInterval(render,30000);
+}
 function showLogin(msg){$("login").hidden=false;if(msg)$("loginMsg").textContent=msg;}
 function boot(){
   const start=location.hash.slice(1);if(["map","cities","method","admin"].includes(start))view=start;
@@ -952,7 +1000,7 @@ function boot(){
   auth.onAuthStateChanged(u=>{
     if(!u){showLogin();return;}
     $("login").hidden=true;$("userbox").hidden=false;$("userEmail").textContent=u.email||"";
-    db=firebase.firestore();mode="db";startData();
+    db=firebase.firestore();mode="db";startData();startPresence(u);
   });
 }
 /* admin: import / export */
