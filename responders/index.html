@@ -264,10 +264,12 @@ td input{width:100%;min-width:70px}
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js"></script>
+<script>if(window.GOOGLE_MAPS_KEY){var g=document.createElement("script");g.async=true;g.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(window.GOOGLE_MAPS_KEY)+"&language=he&region=IL&loading=async&callback=Function.prototype";document.head.appendChild(g);}</script>
+<script src="https://unpkg.com/leaflet.gridlayer.googlemutant@0.14.1/dist/Leaflet.GoogleMutant.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js"></script>
 <script>
 (function(){
 "use strict";
@@ -541,8 +543,8 @@ const layers={};
 function initMap(){
   if(map||!L_)return;
   renderer=L_.canvas({padding:0.3});
-  map=L_.map("map",{zoomControl:true,attributionControl:true,preferCanvas:true,minZoom:7,maxZoom:19,zoomSnap:0.5,center:[31.5,34.9],zoom:8});
-  map.attributionControl.setPrefix(false);L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  map=L_.map("map",{zoomControl:true,attributionControl:true,preferCanvas:true,minZoom:7,maxZoom:21,zoomSnap:0.5,center:[31.5,34.9],zoom:8});
+  map.attributionControl.setPrefix(false);const osmL=L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});if(window.GOOGLE_MAPS_KEY&&L_.gridLayer&&L_.gridLayer.googleMutant){const road=L_.gridLayer.googleMutant({type:"roadmap",maxZoom:21});const hyb=L_.gridLayer.googleMutant({type:"hybrid",maxZoom:21});road.addTo(map);L_.control.layers({"מפה (Google)":road,"לוויין (Google)":hyb,"OpenStreetMap":osmL},null,{position:"topleft",collapsed:true}).addTo(map);}else osmL.addTo(map);
   ["nat","osm","towns","allPts","base","cover","streets","gaps","natPlaces","incidents","resp","recs","labels","natLabels","branches"].forEach(n=>layers[n]=L_.layerGroup().addTo(map));
   map.on("click",onMapClick);map.on("zoomend moveend",updateLabels);let lastZ=null,lastSB=null;map.on("zoomend",()=>{const z=map.getZoom()>=10;if(z!==lastZ){lastZ=z;drawBranches();}
     const zz=map.getZoom(),sb=zz>=16?3:zz>=15?2:zz>=14?1:0;if(sb!==lastSB){lastSB=sb;drawOsm();}});
