@@ -500,9 +500,9 @@ const clean=s=>String(s||"").replace(/["'״׳`]/g,"").replace(/^(רחוב|רח|�
 function analyze(city,d){
   const r=compute(city), R=r.radius, k=r.kMap, c=r.c;
   const res={r,R,k,demand:[],streetStatus:{},unmatched:[],recs:[],resp:[],addTotal:0};
-  if(!isFinite(k)||R<=0)return res;
   const myPts=allPoints().filter(p=>p.city===city.id);
   res.resp=myPts.filter(p=>p.type==="responder").map(p=>{const [x,y]=d.xy(p.lat,p.lng);return Object.assign({x,y},p);});
+  if(!isFinite(k)||R<=0)return res;
   const act=res.resp.filter(p=>p.active!==false);
   // demand: table streets
   let listed=0;
@@ -609,12 +609,17 @@ function drawOsm(){
   updateLabels();}
 function drawAllPts(){
   if(!map)return;layers.allPts.clearLayers();if(!st.layers.addr||!IMPORTED.length)return;
-  const bad=cssVar("--bad"),cov=cssVar("--cover");const detail=map.getZoom()>=14,vb=map.getBounds().pad(0.2);
-  IMPORTED.forEach(p=>{if(p.city===selectedId)return;
-    if(p.type==="incident"){if(detail&&vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);
-      else if(!detail)L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);}
-    else if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
-    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.vehicle==="m"?"#1d4ed8":(p.active?"#15803d":"#8a8f98"),fillOpacity:p.active?.9:.5,interactive:false}).addTo(layers.allPts);});}
+  const bad=cssVar("--bad");const z=map.getZoom(),detail=z>=14,motoIcons=z>=12,vb=map.getBounds().pad(0.2);
+  const pts=IMPORTED.filter(p=>p.city!==selectedId);
+  pts.forEach(p=>{if(p.type!=="incident")return;
+    if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);});
+  pts.forEach(p=>{if(p.type==="incident"||p.vehicle==="m")return;
+    if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.active?"#15803d":"#8a8f98",fillOpacity:p.active?.9:.5,interactive:false}).addTo(layers.allPts);});
+  pts.forEach(p=>{if(p.type==="incident"||p.vehicle!=="m")return;
+    if(motoIcons){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),zIndexOffset:300,interactive:false,keyboard:false}).addTo(layers.allPts);}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:4.5,weight:1.5,color:"#fff",fillColor:"#1d4ed8",fillOpacity:p.active?1:.6,interactive:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
   if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
@@ -665,7 +670,7 @@ function drawDynamic(){
   ["cover","streets","gaps","incidents","resp","recs"].forEach(n=>layers[n].clearLayers());
   const cov=cssVar("--cover"),ok=cssVar("--ok"),warn=cssVar("--warn"),bad=cssVar("--bad");
   const col={ok,warn,bad};
-  if(st.layers.cover)a.resp.filter(p=>p.active!==false).forEach(p=>L_.circle([p.lat,p.lng],{renderer,radius:a.R,color:cov,weight:1,opacity:.3,fillColor:cov,fillOpacity:a.resp.length>25?.025:.06,interactive:false}).addTo(layers.cover));
+  if(st.layers.cover&&isFinite(a.R)&&a.R>0)a.resp.filter(p=>p.active!==false).forEach(p=>L_.circle([p.lat,p.lng],{renderer,radius:a.R,color:cov,weight:1,opacity:.3,fillColor:cov,fillOpacity:a.resp.length>25?.025:.06,interactive:false}).addTo(layers.cover));
   // table streets coloured by coverage
   const cn=norm(city);
   Object.entries(a.streetStatus).forEach(([ti,s])=>{const name=cn.streets[ti].name;const sis=new Set(s.ds.map(p=>p.si));
