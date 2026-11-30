@@ -14,4 +14,4 @@ window.FIREBASE_CONFIG = {
 };
 
 // מפתח Google Maps JavaScript API. ריק = מפת OpenStreetMap.
-window.GOOGLE_MAPS_KEY = "";
+window.GOOGLE_MAPS_KEY = "AIzaSyCRfXSbvsgjRq8Rn74PuZS35QOlElbVv7E";
