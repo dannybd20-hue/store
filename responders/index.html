@@ -143,7 +143,7 @@ input[type=number],input[type=text],select{font:inherit;color:var(--fg);backgrou
 .map-toggle[aria-pressed="true"]{background:#1f4f8f;color:#fff}
 .mk-veh{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);box-sizing:border-box}
 .mk-veh svg{width:17px;height:17px;display:block}
-.mk-veh.moto{background:#1f4f8f}.mk-veh.bag{background:#e8661c}.mk-veh.off{background:#8a94a1}
+.mk-veh.moto{background:#1f4f8f}.mk-veh.bag{background:#e8661c}.mk-veh.off{opacity:.55}
 .mk-veh.sel{outline:3px solid var(--fg);outline-offset:1px}
 .legend .mk-veh{width:20px;height:20px}
 .legend .mk-veh svg{width:14px;height:14px}
@@ -614,7 +614,7 @@ function drawAllPts(){
     if(p.type==="incident"){if(detail&&vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);
       else if(!detail)L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);}
     else if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
-    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.active?(p.vehicle==="m"?"#1d4ed8":"#15803d"):"#8a8f98",fillOpacity:p.active?.9:.55,interactive:false}).addTo(layers.allPts);});}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.vehicle==="m"?"#1d4ed8":(p.active?"#15803d":"#8a8f98"),fillOpacity:p.active?.9:.5,interactive:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
   if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
@@ -746,7 +746,7 @@ function renderPanel(){
       cities.map(c=>{const [cls,lbl]=branchStatus(compute(c));return h("option",{value:c.id,selected:c.id===selectedId?true:null},`${c.name} · ${lbl}`);}))));
   if(IMPORTED.length)P.append(h("div",{class:"box"},h("h3",null,"כתובות מהדוח על המפה"),
     h("div",{class:"legend"},h("span",{class:"mk-uh lg"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",icoEl(true),"כונן עם אופנוע, לפי הרחוב שבו הוא גר",icoEl(false),"כונן (תיק חובש), לפי הרחוב שבו הוא גר"),
-    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים, ${fmt(IMPORTED.filter(p=>p.type==="responder"&&p.active).length)} כוננים פעילים ו-${fmt(IMPORTED.filter(p=>p.type==="responder"&&!p.active).length)} כוננים רשומים נוספים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בזום רחוק: ירוק = כונן פעיל, כחול = כונן פעיל עם אופנוע, אפור = רשום. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
+    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים, ${fmt(IMPORTED.filter(p=>p.type==="responder"&&p.active).length)} כוננים פעילים ו-${fmt(IMPORTED.filter(p=>p.type==="responder"&&!p.active).length)} כוננים רשומים נוספים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בזום רחוק: כחול = כונן עם אופנוע, ירוק = כונן פעיל, אפור = רשום; נקודה חיוורת = לא פעיל. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
   if(TOWNS){const tt=TOWNS.towns;P.append(h("div",{class:"box"},h("h3",null,"אזור ירושלים, לפי יישוב"),
     h("div",{class:"stats"},stat("אירועים בחודש באזור",fmt(tt.reduce((a,t)=>a+t[3],0))),stat("כוננים פעילים שגרים באזור",fmt(tt.reduce((a,t)=>a+t[4],0)))),
     h("p",{class:"muted small",style:"margin:0"},`מדוח היציאה לאירועים, ${TOWNS.period}. כל עיגול הוא יישוב: הגודל לפי מספר האירועים, והצבע לפי כמה אירועים יש לכל כונן פעיל שגר שם (ירוק עד 8, כתום עד 15, אדום מעל 15 או בלי כוננים). בירושלים כל העיר היא עיגול אחד עד שהכתובות יומרו לנקודות ברמת רחוב.`)));
