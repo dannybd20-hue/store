@@ -509,7 +509,10 @@ function analyze(city,d){
   if(f!==1)res.demand.forEach(p=>p.w*=f);
   res.demand.forEach(p=>p.req=k);
   const rest=hasData?0:Math.max(0,c.callsMonth), gw=hasData?0.02:Math.max(0.05,grid.length?rest/grid.length:0);
-  grid.forEach(p=>res.demand.push({x:p.x,y:p.y,w:gw,kind:"grid",req:hasData?1:k}));
+  // with real addresses, only populated places need the minimum service level: grid points near events or responders
+  let gridUse=grid;
+  if(hasData){const anchors=res.demand.concat(res.resp.map(p=>({x:p.x,y:p.y})));const ah=buildHash(anchors,500);gridUse=grid.filter(p=>near(ah,anchors,p.x,p.y,450).length>0);}
+  gridUse.forEach(p=>res.demand.push({x:p.x,y:p.y,w:gw,kind:"grid",req:hasData?1:k}));
   res.hasData=hasData;
   // coverage now
   const rh=buildHash(act,R);
@@ -636,7 +639,7 @@ function drawDynamic(){
   Object.entries(a.streetStatus).forEach(([ti,s])=>{const name=cn.streets[ti].name;const sis=new Set(s.ds.map(p=>p.si));
     sis.forEach(si=>L_.polyline(curData.streets[si].c,{renderer,color:col[s.lvl],weight:7,opacity:.9}).bindTooltip(`${name}: ${fmt(cn.streets[ti].calls)} קריאות בחודש`,{sticky:true}).addTo(layers.streets));});
   if(st.layers.gaps)a.demand.forEach(p=>{if(p.kind!=="grid"||p.cov>=p.req)return;const [lat,lng]=curData.ll(p.x,p.y);
-    L_.circleMarker([lat,lng],{renderer,radius:p.cov===0?5:4,stroke:false,fillColor:p.cov===0?bad:warn,fillOpacity:.75,interactive:false}).addTo(layers.gaps);});
+    L_.circleMarker([lat,lng],{renderer,radius:4,weight:1.5,color:p.cov===0?bad:warn,opacity:.8,fill:false,interactive:false}).addTo(layers.gaps);});
   IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inside=!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R;
     L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(3.5,Math.min(14,2.5+Math.sqrt(p.count)*2.2)),color:"#fff",weight:1,fillColor:inside?bad:cssVar("--muted"),fillOpacity:inside?.75:.35})
       .bindTooltip(`${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`+(inside?"":" · מחוץ לשטח הסניף, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
@@ -764,12 +767,13 @@ function renderPanel(){
   } else P.append(h("div",{class:"box"},h("span",{class:"pill ok",text:"כל הנקודות בעיר מכוסות לפי היעד"})));
   // layers + legend
   const tg=(k,l)=>h("label",null,h("input",{type:"checkbox",id:"ly-"+k,checked:st.layers[k]?true:null,onchange:e=>{st.layers[k]=e.target.checked;if(k==="labels")updateLabels();else if(k==="towns")drawTowns();else if(k==="addr")drawAllPts();else drawDynamic();}}),l);
-  P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("cover","טווח הגעה סביב כל כונן"),tg("gaps","אזורים בלי מספיק כיסוי"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
+  P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("cover","טווח הגעה סביב כל כונן"),tg("gaps","אזורים מיושבים בלי כונן בטווח"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
     h("div",{class:"legend"},
       h("span",{class:"sw",style:"background:var(--resp);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)"}),"כונן פעיל",
       h("span",{class:"sw",style:"background:var(--resp-off)"}),"כונן לא פעיל",
       h("span",{class:"sw",style:"background:var(--brand)"}),"מיקום מומלץ לכונן חדש",
       h("span",{class:"sw",style:"background:var(--bad)"}),"רחוב עם אירועים מהדוח (גודל = אירועים בחודש), או מוקד שהוספתם",
+      h("span",{class:"sw",style:"background:transparent;border:2px solid var(--bad);width:12px;height:12px"}),"אזור מיושב בלי כונן בטווח",
       h("span",{class:"sw line",style:"background:var(--ok)"}),"מוקד מהטבלה, מכוסה",
       h("span",{class:"sw line",style:"background:var(--warn)"}),"רחוב מכוסה חלקית",
       h("span",{class:"sw line",style:"background:var(--bad)"}),"רחוב לא מכוסה")));
