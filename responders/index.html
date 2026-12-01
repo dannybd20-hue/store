@@ -669,7 +669,7 @@ const UH_PETALS=[0,60,120,180,240,300].map(a=>'<ellipse cx="12" cy="6.6" rx="3.3
 const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#d71920" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#d71920">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
-function vehTip(p){return (p.pid?"כונן "+p.pid:"כונן")+(p.vehicle==="m"?" · אופנוע"+(p.num?" "+p.num:""):"")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)";}
+function vehTip(p){return (p.active?"כונן פעיל":"כונן לא פעיל")+(p.pid?" "+p.pid:"")+(p.vehicle==="m"&&p.num?" · אופנוע "+p.num:"");}
 function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
   return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+((p.pid||(m&&p.num))?'<span class="veh-num">'+[p.pid,m?p.num:""].filter(Boolean).map(x=>String(x).replace(/[^0-9, ]/g,"")).join(" / ")+'</span>':"")+'</div>'});}
 function icoEl(m){const e=document.createElement("span");e.className="mk-veh "+(m?"moto":"bag");e.innerHTML=m?ICON_MOTO:ICON_BAG;return e;}
