@@ -1023,21 +1023,24 @@ async function geocodeAddresses(d,msg){
   for(let i=0;i<50&&!(window.google&&google.maps&&google.maps.importLibrary);i++)await new Promise(r=>setTimeout(r,200));
   if(!(window.google&&google.maps&&google.maps.importLibrary))throw new Error("מפת Google לא נטענה, ולכן אי אפשר לאתר כתובות.");
   const {Geocoder}=await google.maps.importLibrary("geocoding");const gc=new Geocoder();
-  const cache={};const out=[];let ok=0,fail=0,done=0;const list=d.addresses;
+  const cache={};const out=[];let ok=0,fail=0,done=0,lastErr="";const list=d.addresses;
   const near=(c,ll)=>{const b=cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);if(!b||!b.lat)return true;return Math.hypot((ll.lat-b.lat)*111,(ll.lng-b.lng)*94.6)<60;};
   for(const a of list){
     const q=`${a.street} ${a.num||""}, ${a.town||""}, ישראל`.replace(/\s+/g," ");
     if(!(q in cache)){let res=null;
       for(let t=0;t<4;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
-        catch(e){const c=(e&&e.code)||"";if(String(c).includes("OVER_QUERY_LIMIT")||String(e).includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500));continue;}
-          if(String(c).includes("ZERO_RESULTS")||String(e).includes("ZERO_RESULTS"))break;
-          if(String(e).includes("REQUEST_DENIED"))throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה.");break;}}
+        catch(e){const t=String((e&&e.code)||"")+" "+String((e&&e.message)||e);
+          if(t.includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500));continue;}
+          if(t.includes("ZERO_RESULTS"))break;
+          if(t.includes("REQUEST_DENIED")||t.includes("not authorized")||t.includes("API key"))throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה. ("+t.slice(0,160)+")");
+          lastErr=t;break;}}
       cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),partial:!!res.partial_match,type:(res.types||[])[0]||""}:null;
       await new Promise(r=>setTimeout(r,120));}
     const g=cache[q];done++;
     if(g&&g.type!=="locality"&&g.type!=="political"&&near(a.city,g)){ok++;const j=()=>(Math.random()-.5)*0.0004;
       out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b"].concat(a.moto?[a.moto]:[]));}else fail++;
     if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${list.length}…`;}
+  if(!ok&&fail)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
   d.imported=d.imported||{period:d.period||"",points:[]};d.imported.points=(d.imported.points||[]).concat(out);
   if(d.addressesNote)d.imported.note=d.addressesNote;
   delete d.addresses;return {ok,fail};}
