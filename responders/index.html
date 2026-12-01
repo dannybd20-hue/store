@@ -1022,6 +1022,10 @@ function startPresence(u){
 function setRole(admin){document.body.classList.toggle("viewer",!admin);$("online").hidden=!admin;$("t-admin").hidden=!admin;
   if(!admin&&view==="admin")$("t-map").click();if(!admin&&st.mapMode!=="view")setMode("view");}
 function showLogin(msg){$("login").hidden=false;if(msg)$("loginMsg").textContent=msg;}
+/* reload when a newer version of the site is published */
+const APP_BUILD="a1e4535d8d";
+setInterval(()=>{fetch(location.pathname+"?b="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/APP_BUILD="([0-9a-f]+)"/);
+  if(m&&m[1]!==APP_BUILD&&!document.querySelector("#v-admin:not([hidden])")&&!(typeof editing==="function"&&editing()))location.reload();}).catch(()=>{});},300000);
 function boot(){
   const start=location.hash.slice(1);if(["map","cities","method","admin"].includes(start))view=start;
   ["map","cities","method","admin"].forEach(n=>{$("v-"+n).hidden=n!==view;$("t-"+n).setAttribute("aria-selected",n===view?"true":"false");});
