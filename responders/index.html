@@ -1023,27 +1023,31 @@ async function geocodeAddresses(d,msg){
   for(let i=0;i<50&&!(window.google&&google.maps&&google.maps.importLibrary);i++)await new Promise(r=>setTimeout(r,200));
   if(!(window.google&&google.maps&&google.maps.importLibrary))throw new Error("מפת Google לא נטענה, ולכן אי אפשר לאתר כתובות.");
   const {Geocoder}=await google.maps.importLibrary("geocoding");const gc=new Geocoder();
-  const cache={};const out=[];let ok=0,fail=0,done=0,lastErr="";const list=d.addresses;
+  const list=d.addresses,qs=list.map(a=>`${a.street||""} ${a.num||""}, ${a.town||""}, ישראל`.replace(/\s+/g," ").replace(/^ ?, /,""));
+  const uniq=[...new Set(qs)],cache={};let done=0,lastErr="",denied=null;
+  async function one(q){let res=null;
+    for(let t=0;t<5;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
+      catch(e){const x=String((e&&e.code)||"")+" "+String((e&&e.message)||e);
+        if(x.includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500*(t+1)));continue;}
+        if(x.includes("ZERO_RESULTS"))break;
+        if(x.includes("REQUEST_DENIED")||x.includes("not authorized")||x.includes("API key")){denied=x;break;}
+        lastErr=x;break;}}
+    cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),type:(res.types||[])[0]||""}:null;
+    done++;if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${uniq.length}…`;}
+  let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<uniq.length&&!denied){const q=uniq[k++];await one(q);}}));
+  if(denied)throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה. ("+denied.slice(0,160)+")");
   const near=(c,ll)=>{const b=cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);if(!b||!b.lat)return true;return Math.hypot((ll.lat-b.lat)*111,(ll.lng-b.lng)*94.6)<60;};
-  for(const a of list){
-    const q=`${a.street} ${a.num||""}, ${a.town||""}, ישראל`.replace(/\s+/g," ");
-    if(!(q in cache)){let res=null;
-      for(let t=0;t<4;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
-        catch(e){const t=String((e&&e.code)||"")+" "+String((e&&e.message)||e);
-          if(t.includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500));continue;}
-          if(t.includes("ZERO_RESULTS"))break;
-          if(t.includes("REQUEST_DENIED")||t.includes("not authorized")||t.includes("API key"))throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה. ("+t.slice(0,160)+")");
-          lastErr=t;break;}}
-      cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),partial:!!res.partial_match,type:(res.types||[])[0]||""}:null;
-      await new Promise(r=>setTimeout(r,120));}
-    const g=cache[q];done++;
-    if(g&&g.type!=="locality"&&g.type!=="political"&&near(a.city,g)){ok++;const j=()=>(Math.random()-.5)*0.0004;
-      out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b"].concat(a.moto?[a.moto]:[]));}else fail++;
-    if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${list.length}…`;}
-  if(!ok&&fail)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
-  d.imported=d.imported||{period:d.period||"",points:[]};d.imported.points=(d.imported.points||[]).concat(out);
+  const out=[],agg={};let okR=0,failR=0,okI=0,failI=0;const j=()=>(Math.random()-.5)*0.0004;
+  list.forEach((a,i)=>{const g=cache[qs[i]];const good=g&&g.type!=="locality"&&g.type!=="political"&&g.type!=="country";
+    if(a.kind==="i"){if(!good){failI++;return;}okI++;const key=a.city+"|"+g.lat.toFixed(5)+"|"+g.lng.toFixed(5);
+      agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0];agg[key][4]=+(agg[key][4]+(+a.count||1)).toFixed(2);return;}
+    if(!good||!near(a.city,g)){failR++;return;}okR++;
+    out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b"].concat(a.moto?[a.moto]:[]));});
+  if(!okR&&!okI)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
+  d.imported=d.imported||{period:d.period||"",points:[]};d.imported.period=d.period||d.imported.period||"";
+  d.imported.points=(d.imported.points||[]).concat(Object.values(agg),out);
   if(d.addressesNote)d.imported.note=d.addressesNote;
-  delete d.addresses;return {ok,fail};}
+  delete d.addresses;return {okR,failR,okI,failI};}
 /* admin: import / export */
 $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
@@ -1062,7 +1066,7 @@ $("importBtn").addEventListener("click",async()=>{
       if(d.imported)ops.push(["imported","points",{json:JSON.stringify(d.imported),updatedAt:Date.now()}]);
       if(d.towns)ops.push(["imported","towns",{json:JSON.stringify(d.towns),updatedAt:Date.now()}]);
       for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
-      msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`, ${geo.ok} כתובות אותרו במפה ו-${geo.fail} לא נמצאו`:"")+". מרעננים…";
+      msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`. כוננים: ${geo.okR} אותרו במפה, ${geo.failR} לא נמצאו. אירועים: ${geo.okI} אותרו, ${geo.failI} לא נמצאו`:"")+". מרעננים…";
     }else{
       if(replace){localStorage.removeItem("responders-imported-points");localStorage.removeItem("responders-imported-towns");}
       lsSet(LS_CITIES,Object.entries(d.branches||{}).map(([id,v])=>Object.assign({id},v)));
@@ -1071,7 +1075,7 @@ $("importBtn").addEventListener("click",async()=>{
       if(d.towns)localStorage.setItem("responders-imported-towns",JSON.stringify(d.towns));
       msg.textContent="יובא לדפדפן הזה (מצב הדגמה). מרעננים…";
     }
-    setTimeout(()=>location.reload(),geo?6000:1200);
+    setTimeout(()=>location.reload(),geo?9000:1200);
   }catch(e){msg.textContent="הייבוא נכשל: "+((e&&e.message)||"");}
 });
 $("exportBtn").addEventListener("click",()=>{
