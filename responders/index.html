@@ -138,13 +138,13 @@ input[type=number],input[type=text],select{font:inherit;color:var(--fg);backgrou
 .mk-uh{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
 .mk-uh svg{width:100%;height:100%;display:block}
 .mk-uh.out{opacity:.35;filter:grayscale(1)}
-.mk-uh.lg{width:20px;height:20px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23e8661c'%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(60 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(120 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(180 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(240 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(300 12 12)'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='3.1' fill='%23fff'/%3E%3C/svg%3E")}
+.mk-uh.lg{width:20px;height:20px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23d71920'%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(60 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(120 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(180 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(240 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.3' ry='5.6' transform='rotate(300 12 12)'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='3.1' fill='%23fff'/%3E%3C/svg%3E")}
 .map-toggle{appearance:none;background:#fff;color:#17202b;border:2px solid rgba(0,0,0,.2);border-radius:6px;padding:6px 10px;font:700 13px var(--f-body);cursor:pointer;direction:rtl;background-clip:padding-box}
 .map-toggle[aria-pressed="true"]{background:#1f4f8f;color:#fff}
 .mk-veh{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);box-sizing:border-box}
 .mk-veh svg{width:17px;height:17px;display:block}
-.mk-veh.moto{background:#1f4f8f}.mk-veh.bag{background:#e8661c}.mk-veh.off{opacity:.55}
-.mk-veh{position:relative}.veh-num{position:absolute;top:100%;left:50%;transform:translate(-50%,2px);background:#1f4f8f;color:#fff;font:700 10px/1.3 system-ui,sans-serif;padding:0 4px;border-radius:6px;border:1px solid #fff;white-space:nowrap;direction:ltr;pointer-events:none}
+.mk-veh.moto{background:#f28c00}.mk-veh.bag{background:#f28c00}.mk-veh.off{opacity:.55}
+.mk-veh{position:relative}.veh-num{position:absolute;top:100%;left:50%;transform:translate(-50%,2px);background:#b85f00;color:#fff;font:700 10px/1.3 system-ui,sans-serif;padding:0 4px;border-radius:6px;border:1px solid #fff;white-space:nowrap;direction:ltr;pointer-events:none}
 .mk-veh.sel{outline:3px solid var(--fg);outline-offset:1px}
 .legend .mk-veh{width:20px;height:20px}
 .legend .mk-veh svg{width:14px;height:14px}
@@ -210,6 +210,9 @@ td input{width:100%;min-width:70px}
 .datanote{margin:0;padding:8px 12px;border-radius:10px;background:var(--ok-bg)}
 .math ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
 @media (prefers-reduced-motion:no-preference){.bar>span{transition:width .4s ease}}
+body.viewer .edit-only,body.viewer #t-admin,body.viewer #v-admin,body.viewer #online{display:none!important}
+body.viewer #v-cities :is(input,select,textarea){pointer-events:none;background:transparent}
+body.viewer #v-cities button.btn:not(.keep){display:none}
 </style>
 </head>
 <body>
@@ -618,10 +621,10 @@ function drawAllPts(){
     else L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);});
   pts.forEach(p=>{if(p.type==="incident"||p.vehicle==="m")return;
     if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
-    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:p.active?"#15803d":"#8a8f98",fillOpacity:p.active?.9:.5,interactive:false}).addTo(layers.allPts);});
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:"#f28c00",fillOpacity:p.active?.95:.45,interactive:false}).addTo(layers.allPts);});
   pts.forEach(p=>{if(p.type==="incident"||p.vehicle!=="m")return;
     if(motoIcons){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),zIndexOffset:300,interactive:false,keyboard:false}).addTo(layers.allPts);}
-    else L_.circleMarker([p.lat,p.lng],{renderer,radius:4.5,weight:1.5,color:"#fff",fillColor:"#1d4ed8",fillOpacity:p.active?1:.6,interactive:false}).addTo(layers.allPts);});}
+    else L_.circleMarker([p.lat,p.lng],{renderer,radius:4.5,weight:1.5,color:"#fff",fillColor:"#f28c00",fillOpacity:p.active?1:.55,interactive:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
   if(!map)return;layers.towns.clearLayers();if(!TOWNS||!st.layers.towns)return;
@@ -653,9 +656,9 @@ function updateLabels(){
   curData.labelMarkers.forEach(o=>{if((o.h<3&&z>=14)||z>=16){o.m.addTo(layers.labels);const el=o.m.getElement();if(el){const lab=el.querySelector(".st-label");if(lab)lab.textContent=o.n;}}});
 }
 const ICON_MOTO='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><circle cx="18" cy="16" r="3.2" fill="none" stroke="#fff" stroke-width="1.9"/><path d="M6 16l4-6h5l3 6M11 10l-1.2-3H7.5M15 10l2-3h2.2" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const ICON_BAG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6V8" fill="none" stroke="#fff" stroke-width="1.9"/><rect x="4.5" y="8" width="15" height="11.5" rx="2.2" fill="#fff"/><path d="M12 10.6v6.3M8.85 13.75h6.3" stroke="#e8661c" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const ICON_BAG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6V8" fill="none" stroke="#fff" stroke-width="1.9"/><rect x="4.5" y="8" width="15" height="11.5" rx="2.2" fill="#fff"/><path d="M12 10.6v6.3M8.85 13.75h6.3" stroke="#f28c00" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const UH_PETALS=[0,60,120,180,240,300].map(a=>'<ellipse cx="12" cy="6.6" rx="3.3" ry="5.6" transform="rotate('+a+' 12 12)"/>').join("");
-const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#e8661c" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#e8661c">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
+const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#d71920" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#d71920">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
 function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
@@ -753,7 +756,7 @@ function renderPanel(){
       cities.map(c=>{const [cls,lbl]=branchStatus(compute(c));return h("option",{value:c.id,selected:c.id===selectedId?true:null},`${c.name} · ${lbl}`);}))));
   if(IMPORTED.length)P.append(h("div",{class:"box"},h("h3",null,"כתובות מהדוח על המפה"),
     h("div",{class:"legend"},h("span",{class:"mk-uh lg"}),"רחוב עם אירועים (גודל = כמה אירועים בחודש)",icoEl(true),"כונן עם אופנוע, לפי הרחוב שבו הוא גר",icoEl(false),"כונן (תיק חובש), לפי הרחוב שבו הוא גר"),
-    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים, ${fmt(IMPORTED.filter(p=>p.type==="responder"&&p.active).length)} כוננים פעילים ו-${fmt(IMPORTED.filter(p=>p.type==="responder"&&!p.active).length)} כוננים רשומים נוספים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. בזום רחוק: כחול = כונן עם אופנוע, ירוק = כונן פעיל, אפור = רשום; נקודה חיוורת = לא פעיל. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
+    h("p",{class:"muted small",style:"margin:0"},`${fmt(IMPORTED.filter(p=>p.type==="incident").length)} רחובות עם אירועים, ${fmt(IMPORTED.filter(p=>p.type==="responder"&&p.active).length)} כוננים פעילים ו-${fmt(IMPORTED.filter(p=>p.type==="responder"&&!p.active).length)} כוננים רשומים נוספים, ${IMP_PERIOD}. ברמת רחוב, בלי שמות. כתום = כונן (נקודה גדולה = עם אופנוע, חיוורת = לא פעיל), אדום = אירוע, צהוב = המלצה להוסיף כוננים. בוחרים סניף כדי לראות את הכיסוי וההמלצות שלו.`)));
   if(TOWNS){const tt=TOWNS.towns;P.append(h("div",{class:"box"},h("h3",null,"אזור ירושלים, לפי יישוב"),
     h("div",{class:"stats"},stat("אירועים בחודש באזור",fmt(tt.reduce((a,t)=>a+t[3],0))),stat("כוננים פעילים שגרים באזור",fmt(tt.reduce((a,t)=>a+t[4],0)))),
     h("p",{class:"muted small",style:"margin:0"},`מדוח היציאה לאירועים, ${TOWNS.period}. כל עיגול הוא יישוב: הגודל לפי מספר האירועים, והצבע לפי כמה אירועים יש לכל כונן פעיל שגר שם (ירוק עד 8, כתום עד 15, אדום מעל 15 או בלי כוננים). בירושלים כל העיר היא עיגול אחד עד שהכתובות יומרו לנקודות ברמת רחוב.`)));
@@ -790,7 +793,7 @@ function renderPanel(){
   if(a.unmatched.length&&!(curData&&curData.synthetic))P.append(h("p",{class:"small",style:"margin:0;color:var(--warn)"},"מוקדים מהטבלה שלא נמצאו במפה: "+a.unmatched.join(", ")+". בדקו את האיות."));
   // tools
   const modes=[["view","צפייה"],["resp","+ כונן"],["inc","+ מוקד קריאות"]];
-  P.append(h("div",{class:"box"},h("h3",null,"הוספת נתונים על המפה"),
+  P.append(h("div",{class:"box edit-only"},h("h3",null,"הוספת נתונים על המפה"),
     h("div",{class:"seg"},modes.map(([m,l])=>h("button",{type:"button","aria-pressed":st.mapMode===m?"true":"false",onclick:()=>setMode(m)},l))),
     h("div",{class:"muted small",text:st.mapMode==="resp"?"לחצו על המפה במקום שבו הכונן גר או נמצא בדרך כלל. אפשר לגרור כונן כדי להזיז אותו.":
       st.mapMode==="inc"?"לחצו על המפה בכתובת שיש בה הרבה קריאות, ואז הזינו כמה קריאות בחודש.":"לחצו על כונן או מוקד כדי לערוך אותו. גוררים כדי להזיז."})));
@@ -991,9 +994,12 @@ function startPresence(u){
     const names=on.map(d=>(d.id===u.uid?"אתה":(d.name||d.email||"משתמש"))).join(", ");
     el.textContent=others.length?`מחוברים עכשיו: ${on.length}`:"רק אתה מחובר";el.title=names;el.classList.toggle("many",others.length>0);
     el.onclick=()=>{el.textContent=others.length?("מחוברים: "+names):"רק אתה מחובר";};};
-  db.collection("presence").onSnapshot(snap=>{last=snap.docs.map(d=>Object.assign({id:d.id},d.data()));render();},()=>{});
+  db.collection("presence").onSnapshot(snap=>{setRole(true);last=snap.docs.map(d=>Object.assign({id:d.id},d.data()));render();},()=>setRole(false));
   setInterval(render,30000);
 }
+/* role: only the admin may read presence (Firestore rules); everyone else is a viewer */
+function setRole(admin){document.body.classList.toggle("viewer",!admin);$("online").hidden=!admin;$("t-admin").hidden=!admin;
+  if(!admin&&view==="admin")$("t-map").click();if(!admin&&st.mapMode!=="view")setMode("view");}
 function showLogin(msg){$("login").hidden=false;if(msg)$("loginMsg").textContent=msg;}
 function boot(){
   const start=location.hash.slice(1);if(["map","cities","method","admin"].includes(start))view=start;
@@ -1008,9 +1014,33 @@ function boot(){
   auth.onAuthStateChanged(u=>{
     if(!u){showLogin();return;}
     $("login").hidden=true;$("userbox").hidden=false;$("userEmail").textContent=u.email||"";
+    document.body.classList.add("viewer");$("t-admin").hidden=true;
     db=firebase.firestore();mode="db";startData();startPresence(u);
   });
 }
+/* admin: addresses in the import file are turned into street-level points with Google's geocoder, in this browser */
+async function geocodeAddresses(d,msg){
+  for(let i=0;i<50&&!(window.google&&google.maps&&google.maps.importLibrary);i++)await new Promise(r=>setTimeout(r,200));
+  if(!(window.google&&google.maps&&google.maps.importLibrary))throw new Error("מפת Google לא נטענה, ולכן אי אפשר לאתר כתובות.");
+  const {Geocoder}=await google.maps.importLibrary("geocoding");const gc=new Geocoder();
+  const cache={};const out=[];let ok=0,fail=0,done=0;const list=d.addresses;
+  const near=(c,ll)=>{const b=cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);if(!b||!b.lat)return true;return Math.hypot((ll.lat-b.lat)*111,(ll.lng-b.lng)*94.6)<60;};
+  for(const a of list){
+    const q=`${a.street} ${a.num||""}, ${a.town||""}, ישראל`.replace(/\s+/g," ");
+    if(!(q in cache)){let res=null;
+      for(let t=0;t<4;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
+        catch(e){const c=(e&&e.code)||"";if(String(c).includes("OVER_QUERY_LIMIT")||String(e).includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500));continue;}
+          if(String(c).includes("ZERO_RESULTS")||String(e).includes("ZERO_RESULTS"))break;
+          if(String(e).includes("REQUEST_DENIED"))throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה.");break;}}
+      cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),partial:!!res.partial_match,type:(res.types||[])[0]||""}:null;
+      await new Promise(r=>setTimeout(r,120));}
+    const g=cache[q];done++;
+    if(g&&g.type!=="locality"&&g.type!=="political"&&near(a.city,g)){ok++;const j=()=>(Math.random()-.5)*0.0004;
+      out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b"].concat(a.moto?[a.moto]:[]));}else fail++;
+    if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${list.length}…`;}
+  d.imported=d.imported||{period:d.period||"",points:[]};d.imported.points=(d.imported.points||[]).concat(out);
+  if(d.addressesNote)d.imported.note=d.addressesNote;
+  delete d.addresses;return {ok,fail};}
 /* admin: import / export */
 $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
@@ -1018,6 +1048,7 @@ $("importBtn").addEventListener("click",async()=>{
   try{
     const replace=$("importReplace").checked||d.replaceAll===true;
     if(replace&&!confirm("כל הנתונים הקיימים יימחקו ויוחלפו בתוכן הקובץ. להמשיך?")){msg.textContent="בוטל.";return;}
+    let geo=null;if(d.addresses&&d.addresses.length){geo=await geocodeAddresses(d,msg);}
     msg.textContent="מייבא…";
     if(mode==="db"){
       if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();
@@ -1028,7 +1059,7 @@ $("importBtn").addEventListener("click",async()=>{
       if(d.imported)ops.push(["imported","points",{json:JSON.stringify(d.imported),updatedAt:Date.now()}]);
       if(d.towns)ops.push(["imported","towns",{json:JSON.stringify(d.towns),updatedAt:Date.now()}]);
       for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
-      msg.textContent=`יובאו ${ops.length} רשומות. מרעננים…`;
+      msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`, ${geo.ok} כתובות אותרו במפה ו-${geo.fail} לא נמצאו`:"")+". מרעננים…";
     }else{
       if(replace){localStorage.removeItem("responders-imported-points");localStorage.removeItem("responders-imported-towns");}
       lsSet(LS_CITIES,Object.entries(d.branches||{}).map(([id,v])=>Object.assign({id},v)));
@@ -1037,7 +1068,7 @@ $("importBtn").addEventListener("click",async()=>{
       if(d.towns)localStorage.setItem("responders-imported-towns",JSON.stringify(d.towns));
       msg.textContent="יובא לדפדפן הזה (מצב הדגמה). מרעננים…";
     }
-    setTimeout(()=>location.reload(),1200);
+    setTimeout(()=>location.reload(),geo?6000:1200);
   }catch(e){msg.textContent="הייבוא נכשל: "+((e&&e.message)||"");}
 });
 $("exportBtn").addEventListener("click",()=>{

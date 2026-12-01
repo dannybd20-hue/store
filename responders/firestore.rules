@@ -1,17 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // רק חשבונות Google שברשימה יכולים לקרוא ולכתוב.
-    // מחליפים את הכתובת לדוגמה בכתובות האמיתיות, מופרדות בפסיק.
-    function allowed() {
+    // מנהל: רואה ועורך הכל, כולל ניהול נתונים ומי מחובר.
+    function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email.lower() in [
-          'name@example.com'
+          'admin@example.com'
         ];
     }
-    match /{document=**} {
-      allow read, write: if allowed();
+    // צופים: רואים את המפה והסניפים, בלי עריכה, בלי ניהול נתונים ובלי מי מחובר.
+    function isViewer() {
+      return isAdmin() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'viewer@example.com'
+        ]);
+    }
+    match /cities/{id} {
+      allow read: if isViewer();
+      allow write: if isAdmin();
+    }
+    match /points/{id} {
+      allow read: if isViewer();
+      allow write: if isAdmin();
+    }
+    match /imported/{id} {
+      allow read: if isViewer();
+      allow write: if isAdmin();
+    }
+    // כל מי שמחובר מדווח שהוא באתר, ורק המנהל רואה את הרשימה.
+    match /presence/{uid} {
+      allow read: if isAdmin();
+      allow write: if isViewer() && request.auth.uid == uid;
     }
   }
 }
