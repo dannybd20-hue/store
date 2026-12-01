@@ -93,7 +93,7 @@ h3{font-size:.95rem;margin:0;font-weight:700}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chipbtn{appearance:none;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);font:600 .95rem var(--f-body);padding:6px 12px;border-radius:99px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
 .chipbtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{appearance:none;border:0;border-inline-start:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .9rem var(--f-body);padding:9px 6px;cursor:pointer}
 .seg button:first-child{border-inline-start:0}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
@@ -403,7 +403,7 @@ function status(cov,P){if(cov>=P)return["ok","עומד ביעד"];if(cov>=P-0.15
 let db=null, mode="local";
 let cities=[], points=[], selectedId=null, view="map";
 const st={mapMode:"view",selPoint:null,selPlace:null,selTown:null,zoomPick:false,fitted:false,pendingDel:null,pendingCityDel:null,pendingInc:null,
-  layers:{labels:true,cover:true,area:true,gaps:false,recs:true,towns:true,addr:true}};
+  layers:{labels:true,cover:false,area:true,gaps:false,recs:true,towns:true,addr:true}};
 const saveTimers={}, writing={}, dirty={};
 function lsGet(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[];}catch(e){return[];}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -488,6 +488,13 @@ function placeFor(name){if(!GEO)return null;const n=nkey(name);if(!n)return null
 function branchCenter(c){if(c&&isFinite(c.lat)&&isFinite(c.lng)&&c.lat&&c.lng)return [c.lat,c.lng];const p=c&&placeFor(c.name);return p?[p[1],p[2]]:null;}
 function makeSynth(c,center){
   const r=compute(c);const A=r.A||0;const rad=A>0?Math.sqrt(A*1e6/Math.PI):800;
+  if(Array.isArray(c.boundary)&&c.boundary.length>=3){
+    const B=c.boundary.map(p=>[+p[0],+p[1]]);const lats=B.map(p=>p[0]),lngs=B.map(p=>p[1]);
+    const ctr=[(Math.min(...lats)+Math.max(...lats))/2,(Math.min(...lngs)+Math.max(...lngs))/2];
+    const d={synthetic:true,custom:true,noArea:false,center:ctr,streets:[],boundary:[B.concat([B[0]])],radius:rad};
+    d.bounds=[[Math.min(...lats),Math.min(...lngs)],[Math.max(...lats),Math.max(...lngs)]];prepMap(d);
+    if(GEO){d.samples=GEO.places.map(p=>{const [x,y]=d.xy(p[1],p[2]);return {x,y,name:p[0]};}).filter(q=>Math.hypot(q.x,q.y)<60000);}
+    d.sampleHash=buildHash(d.samples,400);return d;}
   const d={synthetic:true,noArea:!A,center,streets:[],boundary:[[]],radius:rad};
   const mx=111320*Math.cos(center[0]*Math.PI/180),my=110540;
   if(!A){d.boundary=[];d.bounds=[[center[0]-0.03,center[1]-0.035],[center[0]+0.03,center[1]+0.035]];prepMap(d);d.samples=[];d.sampleHash=buildHash([],1000);return d;}
@@ -518,7 +525,7 @@ function analyze(city,d){
     listed+=s.calls;const w=s.calls/idx.length;
     idx.forEach(i=>{const p=d.samples[i];res.demand.push({x:p.x,y:p.y,w,kind:"street",ti,si:p.si});});});
   // demand: manual incident points
-  const inArea=(x,y)=>!d.synthetic||!d.rings.length||Math.hypot(x,y)<=d.radius+R;
+  const inArea=(x,y)=>d.custom?inside(d,x,y):(!d.synthetic||!d.rings.length||Math.hypot(x,y)<=d.radius+R);
   myPts.filter(p=>p.type==="incident").forEach(p=>{const [x,y]=d.xy(p.lat,p.lng);if(p.imported&&!inArea(x,y))return;const w=Math.max(0,num(p.count,1));listed+=w;res.demand.push({x,y,w,kind:"inc",id:p.id});});
   // demand: city-wide grid for the rest
   const g=Math.max(120,R*0.7), grid=[];
@@ -532,7 +539,7 @@ function analyze(city,d){
   // with real addresses, only populated places need the minimum service level: grid points near events or responders
   let gridUse=grid;
   // with real event locations, recommendations follow the events only (no filler points in empty areas)
-  if(hasData)gridUse=[];
+  if(hasData||myPts.some(p=>p.type==="incident"))gridUse=[];
   gridUse.forEach(p=>res.demand.push({x:p.x,y:p.y,w:gw,kind:"grid",req:hasData?1:k}));
   res.hasData=hasData;
   // coverage now
@@ -569,7 +576,7 @@ function initMap(){
   renderer=L_.canvas({padding:0.3});
   map=L_.map("map",{zoomControl:true,attributionControl:true,preferCanvas:true,minZoom:7,maxZoom:21,zoomSnap:0.5,center:[31.5,34.9],zoom:8});
   map.attributionControl.setPrefix(false);const osmL=L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});if(window.GOOGLE_MAPS_KEY&&L_.gridLayer&&L_.gridLayer.googleMutant){const road=L_.gridLayer.googleMutant({type:"roadmap",maxZoom:21});const hyb=L_.gridLayer.googleMutant({type:"hybrid",maxZoom:21});road.addTo(map);L_.control.layers({"מפה (Google)":road,"לוויין (Google)":hyb,"OpenStreetMap":osmL},null,{position:"topleft",collapsed:true}).addTo(map);}else osmL.addTo(map);
-  ["nat","osm","towns","allPts","base","cover","streets","gaps","natPlaces","incidents","resp","recs","labels","natLabels","branches"].forEach(n=>layers[n]=L_.layerGroup().addTo(map));
+  ["nat","osm","towns","allPts","base","cover","streets","gaps","natPlaces","incidents","resp","recs","draw","labels","natLabels","branches"].forEach(n=>layers[n]=L_.layerGroup().addTo(map));
   map.on("click",onMapClick);map.on("zoomend moveend",updateLabels);let lastZ=null,lastSB=null;map.on("zoomend",()=>{const z=map.getZoom()>=10;if(z!==lastZ){lastZ=z;drawBranches();}
     const zz=map.getZoom(),sb=zz>=16?3:zz>=15?2:zz>=14?1:0;if(sb!==lastSB){lastSB=sb;drawOsm();}});
   let mvT=null;map.on("moveend",()=>{clearTimeout(mvT);mvT=setTimeout(drawAllPts,150);});
@@ -577,7 +584,7 @@ function initMap(){
   const Tg=L_.Control.extend({options:{position:"topleft"},onAdd(){const b=L_.DomUtil.create("button","map-toggle");b.type="button";b.id="circlesBtn";
     const sync=()=>{b.textContent=st.layers.cover?"הסתר עיגולים":"הצג עיגולים";b.setAttribute("aria-pressed",st.layers.cover?"false":"true");};sync();
     L_.DomEvent.disableClickPropagation(b);b.addEventListener("click",()=>{st.layers.cover=!st.layers.cover;st.layers.area=st.layers.cover;sync();const cb=$("ly-cover");if(cb)cb.checked=st.layers.cover;
-      if(curData)drawBase(curData);drawDynamic();});return b;}});new Tg().addTo(map);
+      if(curData)drawBase(curData);drawDynamic();});return b;}});
   osmP.then(d=>{if(d){drawOsm();curKey=null;scheduleDraw();showCityOnMap();}});
   impP.then(d=>{if(d){drawAllPts();st.fitted=false;if(!st.zoomPick)fitOverview();scheduleDraw();}});
   geoP.then(g=>{if(g){drawNational();if(!cities.some(c=>branchCenter(c)))map.fitBounds(g.bounds);renderAll();}});
@@ -683,9 +690,9 @@ function drawDynamic(){
     sis.forEach(si=>L_.polyline(curData.streets[si].c,{renderer,color:col[s.lvl],weight:7,opacity:.9}).bindTooltip(`${name}: ${fmt(cn.streets[ti].calls)} קריאות בחודש`,{sticky:true}).addTo(layers.streets));});
   if(st.layers.gaps)a.demand.forEach(p=>{if(p.kind!=="grid"||p.cov>=p.req)return;const [lat,lng]=curData.ll(p.x,p.y);
     L_.circleMarker([lat,lng],{renderer,radius:4,weight:1.5,color:p.cov===0?bad:warn,opacity:.8,fill:false,interactive:false}).addTo(layers.gaps);});
-  IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inside=!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R;
-    L_.marker([p.lat,p.lng],{icon:uhIcon(p,inside),keyboard:false,zIndexOffset:300})
-      .bindTooltip(`${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`+(inside?"":" · מחוץ לשטח הסניף, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
+  IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inA=curData.custom?inside(curData,x,y):(!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R);
+    L_.marker([p.lat,p.lng],{icon:uhIcon(p,inA),keyboard:false,zIndexOffset:300})
+      .bindTooltip(`${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`+(inA?"":" · מחוץ לגזרה, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
@@ -704,6 +711,7 @@ function onMapClick(e){
   if(st.mapMode==="place"&&city){city.lat=+e.latlng.lat.toFixed(5);city.lng=+e.latlng.lng.toFixed(5);queueCity(city.id);curKey=null;setMode("view");showCityOnMap();return;}
   if(st.selPlace){st.selPlace=null;renderPanel();}
   if(!city||!curData)return;
+  if(st.mapMode==="border"){(st.drawPts=st.drawPts||[]).push([e.latlng.lat,e.latlng.lng]);drawBorder();renderPanel();return;}
   if(st.mapMode==="resp"){const p={id:uid("p"),city:city.id,type:"responder",lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),label:"",active:true};
     points.push(p);savePoint(p);st.selPoint=p.id;scheduleDraw();return;}
   if(st.mapMode==="inc"){const p={id:uid("p"),city:city.id,type:"incident",lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),label:"",count:10};
@@ -726,7 +734,7 @@ async function showCityOnMap(){
   if(!city||!ctr){clear();drawBranches();if(!st.fitted)fitOverview();renderPanel();return;}
   const key=mapKeyFor(city);
   const A=compute(city).A;
-  const want=key?"osm:"+key:`synth:${city.id}:${A}:${ctr[0]}:${ctr[1]}`;
+  const want=key?"osm:"+key:`synth:${city.id}:${A}:${ctr[0]}:${ctr[1]}:${JSON.stringify(city.boundary||[])}`;
   if(want!==curKey){
     const prevCity=curData&&curData.cityId;
     curKey=want;let d;
@@ -779,7 +787,7 @@ function renderPanel(){
   P.append(h("div",null,h("h2",null,city.name),
     h("div",{class:"muted small num",text:`${r.T.label} · רדיוס הגעה ${fmt(r.radius)} מ׳ · צריך ${isFinite(r.kMap)?fmt(r.kMap):"—"} כוננים פעילים בטווח של כל נקודה`})));
   if(!a)return;
-  if(curData&&curData.synthetic)P.append(h("p",{class:"notice small",style:"margin:0"},curData.noArea?"הזינו את שטח הסניף בלשונית \"סניפים\" כדי לראות את אזור הכיסוי. ":"",
+  if(curData&&curData.synthetic)P.append(h("p",{class:"notice small",style:"margin:0"},curData.custom?"הקו המקווקו הוא גבול הגזרה. רק אירועים בתוכו נספרים, וההמלצות רק בתוכו. אירועים מחוץ לגזרה מוצגים חיוורים.":curData.noArea?"הזינו את שטח הסניף בלשונית \"סניפים\" כדי לראות את אזור הכיסוי. ":"",
     curData.hasStreets?"העיגול המקווקו הוא שטח הסניף, לפי פריסת האירועים. ההמלצות מציינות את הרחוב הקרוב.":"העיגול המקווקו הוא שטח הסניף שהוזן. ההמלצות מציינות את היישוב הקרוב."));
   const act=a.resp.filter(p=>p.active!==false).length;
   const [cls]=status(a.covFull,r.Pr);
@@ -793,11 +801,17 @@ function renderPanel(){
   if(act<r.c.active)P.append(h("p",{class:"muted small",style:"margin:0"},`בנתוני הסניף רשומים ${fmt(r.c.active)} כוננים פעילים, ועל המפה מוקמו ${fmt(act)}. כדאי למקם את כולם כדי שהחישוב יהיה מדויק.`));
   if(a.unmatched.length&&!(curData&&curData.synthetic))P.append(h("p",{class:"small",style:"margin:0;color:var(--warn)"},"מוקדים מהטבלה שלא נמצאו במפה: "+a.unmatched.join(", ")+". בדקו את האיות."));
   // tools
-  const modes=[["view","צפייה"],["resp","+ כונן"],["inc","+ מוקד קריאות"]];
+  const modes=[["view","צפייה"],["resp","+ כונן"],["inc","+ מוקד"],["border","גבול גזרה"]];
   P.append(h("div",{class:"box edit-only"},h("h3",null,"הוספת נתונים על המפה"),
     h("div",{class:"seg"},modes.map(([m,l])=>h("button",{type:"button","aria-pressed":st.mapMode===m?"true":"false",onclick:()=>setMode(m)},l))),
     h("div",{class:"muted small",text:st.mapMode==="resp"?"לחצו על המפה במקום שבו הכונן גר או נמצא בדרך כלל. אפשר לגרור כונן כדי להזיז אותו.":
-      st.mapMode==="inc"?"לחצו על המפה בכתובת שיש בה הרבה קריאות, ואז הזינו כמה קריאות בחודש.":"לחצו על כונן או מוקד כדי לערוך אותו. גוררים כדי להזיז."})));
+      st.mapMode==="inc"?"לחצו על המפה בכתובת שיש בה הרבה קריאות, ואז הזינו כמה קריאות בחודש.":
+      st.mapMode==="border"?`לחצו על המפה לאורך גבול הגזרה, נקודה אחרי נקודה (${(st.drawPts||[]).length} נקודות). רק אירועים בתוך הגבול נספרים, וההמלצות רק בתוכו.`:"לחצו על כונן או מוקד כדי לערוך אותו. גוררים כדי להזיז."}),
+    st.mapMode==="border"?h("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:8px"},
+      h("button",{class:"btn primary sm",type:"button",disabled:(st.drawPts||[]).length<3?true:null,onclick:()=>{city.boundary=st.drawPts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);st.drawPts=[];queueCity(city.id);curKey=null;setMode("view");showCityOnMap();}},"שמירת הגבול"),
+      h("button",{class:"btn sm",type:"button",onclick:()=>{(st.drawPts||[]).pop();drawBorder();renderPanel();}},"ביטול נקודה"),
+      h("button",{class:"btn sm",type:"button",onclick:()=>{st.drawPts=[];drawBorder();renderPanel();}},"התחלה מחדש"),
+      city.boundary&&city.boundary.length?h("button",{class:"btn sm",type:"button",onclick:()=>{delete city.boundary;city.boundary=[];st.drawPts=[];queueCity(city.id);curKey=null;setMode("view");showCityOnMap();}},"מחיקת הגבול השמור"):null):null));
   // selected point editor
   const sp=points.find(p=>p.id===st.selPoint&&p.city===city.id);
   if(sp)P.append(pointEditor(sp));
@@ -810,7 +824,7 @@ function renderPanel(){
   } else P.append(h("div",{class:"box"},h("span",{class:"pill ok",text:"כל הנקודות בעיר מכוסות לפי היעד"})));
   // layers + legend
   const tg=(k,l)=>h("label",null,h("input",{type:"checkbox",id:"ly-"+k,checked:st.layers[k]?true:null,onchange:e=>{st.layers[k]=e.target.checked;if(k==="labels")updateLabels();else if(k==="towns")drawTowns();else if(k==="addr")drawAllPts();else drawDynamic();}}),l);
-  P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("cover","טווח הגעה סביב כל כונן"),tg("gaps","אזורים מיושבים בלי כונן בטווח"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
+  P.append(h("div",{class:"box"},h("h3",null,"שכבות"),h("div",{class:"toggles"},tg("addr","כתובות מהדוח: אירועים וכוננים בכל האזור"),tg("towns","סיכום לפי יישוב"),tg("recs","המלצות מיקום"),tg("labels","שמות יישובים ורחובות")),
     h("div",{class:"legend"},
       icoEl(true),"כונן עם אופנוע",
       icoEl(false),"כונן (תיק חובש)",
@@ -838,8 +852,13 @@ function pointEditor(p){
       h("button",{class:"btn sm",type:"button",onclick:()=>{st.pendingDel=null;renderPanel();}},"ביטול"))
     :h("button",{class:"btn sm danger",type:"button",onclick:()=>{st.pendingDel=p.id;renderPanel();}},"מחק נקודה"));
 }
-function setMode(m){st.mapMode=m;const hint=$("modeHint");hint.hidden=m==="view";
-  hint.textContent=m==="resp"?"לחצו על המפה כדי להוסיף כונן":m==="inc"?"לחצו על המפה כדי להוסיף מוקד קריאות":m==="place"?"לחצו על המפה במרכז הסניף":"";
+function drawBorder(){if(!map)return;layers.draw.clearLayers();const P=st.mapMode==="border"?(st.drawPts||[]):[];if(!P.length)return;
+  if(P.length>=3)L_.polygon(P,{color:"#d71920",weight:3,dashArray:"6 5",fillColor:"#d71920",fillOpacity:.08,interactive:false}).addTo(layers.draw);
+  else L_.polyline(P,{color:"#d71920",weight:3,interactive:false}).addTo(layers.draw);
+  P.forEach(p=>L_.circleMarker(p,{radius:5,color:"#fff",weight:2,fillColor:"#d71920",fillOpacity:1,interactive:false}).addTo(layers.draw));}
+function setMode(m){if(m==="border"&&st.mapMode!=="border"){const c=cities.find(x=>x.id===selectedId);st.drawPts=c&&c.boundary&&c.boundary.length?c.boundary.map(p=>[p[0],p[1]]):[];}
+  st.mapMode=m;if(typeof drawBorder==="function")drawBorder();const hint=$("modeHint");hint.hidden=m==="view";
+  hint.textContent=m==="resp"?"לחצו על המפה כדי להוסיף כונן":m==="inc"?"לחצו על המפה כדי להוסיף מוקד קריאות":m==="place"?"לחצו על המפה במרכז הסניף":m==="border"?"לחצו על המפה לאורך גבול הגזרה":"";
   if(map)map.getContainer().style.cursor=m==="view"?"":"crosshair";renderPanel();}
 
 /* ================= branches tab ================= */
@@ -1031,7 +1050,7 @@ async function geocodeAddresses(d,msg){
   // saved results: hash of the address -> [lat,lng,type] or 0 (not found). Only coordinates are stored, never the address text.
   let saved={};try{if(mode==="db"){const s=await db.collection("imported").doc("geocache").get();if(s.exists)saved=JSON.parse(s.data().json||"{}");}
     else saved=JSON.parse(localStorage.getItem("responders-geocache")||"{}");}catch(e){saved={};}
-  const cache={};let reused=0,asked=0,done=0,lastErr="",denied=null;
+  const cache={};let reused=0,asked=0,done=0,totalJobs=0,lastErr="",denied=null;
   const fromSaved=async key=>{if(key in cache)return true;const v=saved[await hq(key)];if(v===undefined)return false;reused++;cache[key]=v?{lat:v[0],lng:v[1],type:v[2]||""}:null;return true;};
   async function one(key,req){let res=null;asked++;
     for(let t=0;t<5;t++){try{const r=await gc.geocode(Object.assign({region:"IL",language:"he"},req));res=r.results&&r.results[0];break;}
@@ -1042,8 +1061,8 @@ async function geocodeAddresses(d,msg){
         lastErr=x;break;}}
     cache[key]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),type:(res.types||[])[0]||""}:null;
     saved[await hq(key)]=res?[+cache[key].lat.toFixed(6),+cache[key].lng.toFixed(6),cache[key].type]:0;
-    done++;if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done}…`;}
-  async function run(jobs){let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<jobs.length&&!denied){const [key,req]=jobs[k++];await one(key,req);}}));}
+    done++;if(done%5===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${totalJobs}. אל תסגרו את הדף.`;}
+  async function run(jobs){totalJobs=done+jobs.length;let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<jobs.length&&!denied){const [key,req]=jobs[k++];await one(key,req);}}));}
   // pass 1: the full address
   const jobs1=[];const seen1=new Set();for(const q of qs){if(seen1.has(q))continue;seen1.add(q);if(!(await fromSaved(q)))jobs1.push([q,{address:q}]);}
   await run(jobs1);
@@ -1078,7 +1097,7 @@ async function geocodeAddresses(d,msg){
 $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
   let d;try{d=JSON.parse(await f.text());}catch(e){msg.textContent="הקובץ לא תקין.";return;}
-  const APP_VERSION=5;if((+d.minAppVersion||0)>APP_VERSION){msg.textContent="הקובץ דורש גרסה חדשה יותר של האתר. סגרו את הדף, פתחו אותו מחדש ונסו שוב.";return;}
+  const APP_VERSION=6;if((+d.minAppVersion||0)>APP_VERSION){msg.textContent="הקובץ דורש גרסה חדשה יותר של האתר. סגרו את הדף, פתחו אותו מחדש ונסו שוב.";return;}
   try{
     const replace=$("importReplace").checked||d.replaceAll===true;
     if(replace&&!confirm("כל הנתונים הקיימים יימחקו ויוחלפו בתוכן הקובץ. להמשיך?")){msg.textContent="בוטל.";return;}
