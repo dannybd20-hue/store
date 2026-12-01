@@ -403,7 +403,7 @@ function status(cov,P){if(cov>=P)return["ok","עומד ביעד"];if(cov>=P-0.15
 let db=null, mode="local";
 let cities=[], points=[], selectedId=null, view="map";
 const st={mapMode:"view",selPoint:null,selPlace:null,selTown:null,zoomPick:false,fitted:false,pendingDel:null,pendingCityDel:null,pendingInc:null,
-  layers:{labels:true,cover:true,area:true,gaps:true,recs:true,towns:true,addr:true}};
+  layers:{labels:true,cover:true,area:true,gaps:false,recs:true,towns:true,addr:true}};
 const saveTimers={}, writing={}, dirty={};
 function lsGet(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[];}catch(e){return[];}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
