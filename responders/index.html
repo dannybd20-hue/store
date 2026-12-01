@@ -628,10 +628,10 @@ function drawAllPts(){
     if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:uhIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
     else L_.circleMarker([p.lat,p.lng],{renderer,radius:Math.max(2.5,Math.min(9,2+Math.sqrt(p.count)*1.5)),stroke:false,fillColor:bad,fillOpacity:.6,interactive:false}).addTo(layers.allPts);});
   pts.forEach(p=>{if(p.type==="incident"||p.vehicle==="m")return;
-    if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),interactive:false,keyboard:false}).addTo(layers.allPts);}
+    if(detail){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false,riseOnHover:true}).bindTooltip(vehTip(p),{direction:"top"}).addTo(layers.allPts);}
     else L_.circleMarker([p.lat,p.lng],{renderer,radius:p.active?3:2.2,weight:p.active?1:0,color:"#fff",fillColor:"#f28c00",fillOpacity:p.active?.95:.45,interactive:false}).addTo(layers.allPts);});
   pts.forEach(p=>{if(p.type==="incident"||p.vehicle!=="m")return;
-    if(motoIcons){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),zIndexOffset:300,interactive:false,keyboard:false}).addTo(layers.allPts);}
+    if(motoIcons){if(vb.contains([p.lat,p.lng]))L_.marker([p.lat,p.lng],{icon:vehIcon(p),zIndexOffset:300,keyboard:false,riseOnHover:true}).bindTooltip(vehTip(p),{direction:"top"}).addTo(layers.allPts);}
     else L_.circleMarker([p.lat,p.lng],{renderer,radius:4.5,weight:1.5,color:"#fff",fillColor:"#f28c00",fillOpacity:p.active?1:.55,interactive:false}).addTo(layers.allPts);});}
 function townLevel(t){const ratio=t[3]/Math.max(1,t[4]);return t[4]===0&&t[3]>=5?"bad":ratio<=8?"ok":ratio<=15?"warn":"bad";}
 function drawTowns(){
@@ -669,6 +669,7 @@ const UH_PETALS=[0,60,120,180,240,300].map(a=>'<ellipse cx="12" cy="6.6" rx="3.3
 const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#d71920" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#d71920">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
+function vehTip(p){return (p.pid?"כונן "+p.pid:"כונן")+(p.vehicle==="m"?" · אופנוע"+(p.num?" "+p.num:""):"")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)";}
 function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
   return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+((p.pid||(m&&p.num))?'<span class="veh-num">'+[p.pid,m?p.num:""].filter(Boolean).map(x=>String(x).replace(/[^0-9, ]/g,"")).join(" / ")+'</span>':"")+'</div>'});}
 function icoEl(m){const e=document.createElement("span");e.className="mk-veh "+(m?"moto":"bag");e.innerHTML=m?ICON_MOTO:ICON_BAG;return e;}
@@ -696,7 +697,7 @@ function drawDynamic(){
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
-  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.pid?"כונן "+p.pid:"כונן")+(p.vehicle==="m"?" · אופנוע"+(p.num?" "+p.num:""):"")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
+  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false,riseOnHover:true}).bindTooltip(vehTip(p),{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
   if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">+'+q.n+"</div>"})})
