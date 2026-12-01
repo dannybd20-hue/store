@@ -1024,7 +1024,15 @@ async function geocodeAddresses(d,msg){
   if(!(window.google&&google.maps&&google.maps.importLibrary))throw new Error("מפת Google לא נטענה, ולכן אי אפשר לאתר כתובות.");
   const {Geocoder}=await google.maps.importLibrary("geocoding");const gc=new Geocoder();
   const list=d.addresses,qs=list.map(a=>`${a.street||""} ${a.num||""}, ${a.town||""}, ישראל`.replace(/\s+/g," ").replace(/^ ?, /,""));
-  const uniq=[...new Set(qs)],cache={};let done=0,lastErr="",denied=null;
+  const hq=async q=>{q=q.trim();let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<q.length;i++){const c=q.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+    h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+    return (h2>>>0).toString(16).padStart(8,"0")+(h1>>>0).toString(16).padStart(8,"0");};
+  // saved results: hash of the address -> [lat,lng,type] or 0 (not found). Only coordinates are stored, never the address text.
+  let saved={};try{if(mode==="db"){const s=await db.collection("imported").doc("geocache").get();if(s.exists)saved=JSON.parse(s.data().json||"{}");}
+    else saved=JSON.parse(localStorage.getItem("responders-geocache")||"{}");}catch(e){saved={};}
+  const allU=[...new Set(qs)],hashOf={};for(const q of allU)hashOf[q]=await hq(q);
+  const cache={};let reused=0;for(const q of allU){const v=saved[hashOf[q]];if(v!==undefined){reused++;cache[q]=v?{lat:v[0],lng:v[1],type:v[2]||""}:null;}}
+  const uniq=allU.filter(q=>!(q in cache));let done=0,lastErr="",denied=null;
   async function one(q){let res=null;
     for(let t=0;t<5;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
       catch(e){const x=String((e&&e.code)||"")+" "+String((e&&e.message)||e);
@@ -1035,6 +1043,8 @@ async function geocodeAddresses(d,msg){
     cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),type:(res.types||[])[0]||""}:null;
     done++;if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${uniq.length}…`;}
   let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<uniq.length&&!denied){const q=uniq[k++];await one(q);}}));
+  uniq.forEach(q=>{if(q in cache){const g=cache[q];saved[hashOf[q]]=g?[+g.lat.toFixed(6),+g.lng.toFixed(6),g.type]:0;}});
+  try{const js=JSON.stringify(saved);if(mode==="db")await db.collection("imported").doc("geocache").set({json:js,updatedAt:Date.now()});else localStorage.setItem("responders-geocache",js);}catch(e){}
   if(denied)throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה. ("+denied.slice(0,160)+")");
   const near=(c,ll)=>{const b=cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);if(!b||!b.lat)return true;return Math.hypot((ll.lat-b.lat)*111,(ll.lng-b.lng)*94.6)<60;};
   const out=[],agg={};let okR=0,failR=0,okI=0,failI=0;const j=()=>(Math.random()-.5)*0.0004;
@@ -1047,7 +1057,7 @@ async function geocodeAddresses(d,msg){
   d.imported=d.imported||{period:d.period||"",points:[]};d.imported.period=d.period||d.imported.period||"";
   d.imported.points=(d.imported.points||[]).concat(Object.values(agg),out);
   if(d.addressesNote)d.imported.note=d.addressesNote;
-  delete d.addresses;return {okR,failR,okI,failI};}
+  delete d.addresses;return {okR,failR,okI,failI,reused,asked:uniq.length};}
 /* admin: import / export */
 $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
@@ -1058,22 +1068,22 @@ $("importBtn").addEventListener("click",async()=>{
     let geo=null;if(d.addresses&&d.addresses.length){geo=await geocodeAddresses(d,msg);}
     msg.textContent="מייבא…";
     if(mode==="db"){
-      if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();
-        for(let i=0;i<snap.docs.length;i+=400){const b=db.batch();snap.docs.slice(i,i+400).forEach(x=>b.delete(x.ref));await b.commit();}}}
+      if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();const docs=snap.docs.filter(x=>!(col==="imported"&&x.id==="geocache"));
+        for(let i=0;i<docs.length;i+=400){const b=db.batch();docs.slice(i,i+400).forEach(x=>b.delete(x.ref));await b.commit();}}}
       const ops=[];
       Object.entries(d.branches||{}).forEach(([id,v])=>ops.push(["cities",id,v]));
       Object.entries(d.points||{}).forEach(([id,v])=>ops.push(["points",id,v]));
       if(d.imported)ops.push(["imported","points",{json:JSON.stringify(d.imported),updatedAt:Date.now()}]);
       if(d.towns)ops.push(["imported","towns",{json:JSON.stringify(d.towns),updatedAt:Date.now()}]);
       for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
-      msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`. כוננים: ${geo.okR} אותרו במפה, ${geo.failR} לא נמצאו. אירועים: ${geo.okI} אותרו, ${geo.failI} לא נמצאו`:"")+". מרעננים…";
+      msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`. כוננים: ${geo.okR} אותרו במפה, ${geo.failR} לא נמצאו. אירועים: ${geo.okI} אותרו, ${geo.failI} לא נמצאו. ${geo.reused} כתובות כבר היו שמורות, ${geo.asked} נשלחו ל-Google`:"")+". מרעננים…";
     }else{
       if(replace){localStorage.removeItem("responders-imported-points");localStorage.removeItem("responders-imported-towns");}
       lsSet(LS_CITIES,Object.entries(d.branches||{}).map(([id,v])=>Object.assign({id},v)));
       lsSet(LS_POINTS,Object.entries(d.points||{}).map(([id,v])=>Object.assign({id},v)));
       if(d.imported)localStorage.setItem("responders-imported-points",JSON.stringify(d.imported));
       if(d.towns)localStorage.setItem("responders-imported-towns",JSON.stringify(d.towns));
-      msg.textContent="יובא לדפדפן הזה (מצב הדגמה). מרעננים…";
+      msg.textContent="יובא לדפדפן הזה (מצב הדגמה)"+(geo?`. ${geo.reused} כתובות כבר היו שמורות, ${geo.asked} נשלחו ל-Google`:"")+". מרעננים…";
     }
     setTimeout(()=>location.reload(),geo?9000:1200);
   }catch(e){msg.textContent="הייבוא נכשל: "+((e&&e.message)||"");}
