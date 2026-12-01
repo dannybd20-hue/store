@@ -476,7 +476,7 @@ const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_stre
 let IMPORTED=[],IMP_PERIOD="";
 let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
 const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
-  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="i"?"incident":"responder",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",num:q[6]||"",active:q[1]!=="g",imported:true}));return d;}).catch(()=>null);
+  IMPORTED=d.points.map((q,i)=>({id:"imp"+i,city:q[0],type:q[1]==="i"?"incident":"responder",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",num:q[6]||"",pid:q[7]||"",active:q[1]!=="g",imported:true}));return d;}).catch(()=>null);
 const allPoints=()=>points.concat(IMPORTED);
 async function readImported(key){
   if(mode==="db"){const d=await db.collection("imported").doc(key).get();if(!d.exists)throw 0;return JSON.parse(d.data().json);}
@@ -531,7 +531,8 @@ function analyze(city,d){
   const rest=hasData?0:Math.max(0,c.callsMonth), gw=hasData?0.02:Math.max(0.05,grid.length?rest/grid.length:0);
   // with real addresses, only populated places need the minimum service level: grid points near events or responders
   let gridUse=grid;
-  if(hasData){const anchors=res.demand.concat(res.resp.map(p=>({x:p.x,y:p.y})));const ah=buildHash(anchors,500);gridUse=grid.filter(p=>near(ah,anchors,p.x,p.y,450).length>0);}
+  // with real event locations, recommendations follow the events only (no filler points in empty areas)
+  if(hasData)gridUse=[];
   gridUse.forEach(p=>res.demand.push({x:p.x,y:p.y,w:gw,kind:"grid",req:hasData?1:k}));
   res.hasData=hasData;
   // coverage now
@@ -662,7 +663,7 @@ const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#d71920" str
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
 function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
-  return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+(m&&p.num?'<span class="veh-num">'+String(p.num).replace(/[^0-9, ]/g,"")+'</span>':"")+'</div>'});}
+  return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+((p.pid||(m&&p.num))?'<span class="veh-num">'+[p.pid,m?p.num:""].filter(Boolean).map(x=>String(x).replace(/[^0-9, ]/g,"")).join(" / ")+'</span>':"")+'</div>'});}
 function icoEl(m){const e=document.createElement("span");e.className="mk-veh "+(m?"moto":"bag");e.innerHTML=m?ICON_MOTO:ICON_BAG;return e;}
 function respIcon(p){return vehIcon(p,st.selPoint===p.id);}
 function _oldRespIcon(p){return L_.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:'<div class="mk-resp'+(p.active===false?" off":"")+(st.selPoint===p.id?" sel":"")+'"></div>'});}
@@ -688,7 +689,7 @@ function drawDynamic(){
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
-  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.vehicle==="m"?"כונן עם אופנוע"+(p.num?" "+p.num:""):"כונן")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
+  a.resp.filter(p=>p.imported).forEach(p=>L_.marker([p.lat,p.lng],{icon:vehIcon(p),keyboard:false}).bindTooltip((p.pid?"כונן "+p.pid:"כונן")+(p.vehicle==="m"?" · אופנוע"+(p.num?" "+p.num:""):"")+(p.active?" פעיל":" רשום, לא פעיל")+" (מהדוח, מיקום ברמת רחוב)",{direction:"top"}).addTo(layers.resp));
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
   if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">+'+q.n+"</div>"})})
@@ -1030,38 +1031,54 @@ async function geocodeAddresses(d,msg){
   // saved results: hash of the address -> [lat,lng,type] or 0 (not found). Only coordinates are stored, never the address text.
   let saved={};try{if(mode==="db"){const s=await db.collection("imported").doc("geocache").get();if(s.exists)saved=JSON.parse(s.data().json||"{}");}
     else saved=JSON.parse(localStorage.getItem("responders-geocache")||"{}");}catch(e){saved={};}
-  const allU=[...new Set(qs)],hashOf={};for(const q of allU)hashOf[q]=await hq(q);
-  const cache={};let reused=0;for(const q of allU){const v=saved[hashOf[q]];if(v!==undefined){reused++;cache[q]=v?{lat:v[0],lng:v[1],type:v[2]||""}:null;}}
-  const uniq=allU.filter(q=>!(q in cache));let done=0,lastErr="",denied=null;
-  async function one(q){let res=null;
-    for(let t=0;t<5;t++){try{const r=await gc.geocode({address:q,region:"IL",language:"he"});res=r.results&&r.results[0];break;}
+  const cache={};let reused=0,asked=0,done=0,lastErr="",denied=null;
+  const fromSaved=async key=>{if(key in cache)return true;const v=saved[await hq(key)];if(v===undefined)return false;reused++;cache[key]=v?{lat:v[0],lng:v[1],type:v[2]||""}:null;return true;};
+  async function one(key,req){let res=null;asked++;
+    for(let t=0;t<5;t++){try{const r=await gc.geocode(Object.assign({region:"IL",language:"he"},req));res=r.results&&r.results[0];break;}
       catch(e){const x=String((e&&e.code)||"")+" "+String((e&&e.message)||e);
         if(x.includes("OVER_QUERY_LIMIT")){await new Promise(r=>setTimeout(r,1500*(t+1)));continue;}
         if(x.includes("ZERO_RESULTS"))break;
         if(x.includes("REQUEST_DENIED")||x.includes("not authorized")||x.includes("API key")){denied=x;break;}
         lastErr=x;break;}}
-    cache[q]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),type:(res.types||[])[0]||""}:null;
-    done++;if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done} מתוך ${uniq.length}…`;}
-  let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<uniq.length&&!denied){const q=uniq[k++];await one(q);}}));
-  uniq.forEach(q=>{if(q in cache){const g=cache[q];saved[hashOf[q]]=g?[+g.lat.toFixed(6),+g.lng.toFixed(6),g.type]:0;}});
+    cache[key]=res?{lat:res.geometry.location.lat(),lng:res.geometry.location.lng(),type:(res.types||[])[0]||""}:null;
+    saved[await hq(key)]=res?[+cache[key].lat.toFixed(6),+cache[key].lng.toFixed(6),cache[key].type]:0;
+    done++;if(done%10===0)msg.textContent=`מאתר כתובות במפת Google: ${done}…`;}
+  async function run(jobs){let k=0;await Promise.all(Array.from({length:5},async()=>{while(k<jobs.length&&!denied){const [key,req]=jobs[k++];await one(key,req);}}));}
+  // pass 1: the full address
+  const jobs1=[];const seen1=new Set();for(const q of qs){if(seen1.has(q))continue;seen1.add(q);if(!(await fromSaved(q)))jobs1.push([q,{address:q}]);}
+  await run(jobs1);
+  // pass 2: addresses in the branch's own town that landed far away are asked again, restricted to that town
+  const branchOf=c=>cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);
+  const dist=(b,g)=>Math.hypot((g.lat-b.lat)*111,(g.lng-b.lng)*94.6);
+  const mainTown={};{const cnt={};list.forEach(a=>{if(a.kind==="i"||!a.town)return;const k=a.city+"|"+a.town;cnt[k]=(cnt[k]||0)+1;});
+    Object.entries(cnt).sort((x,y)=>y[1]-x[1]).forEach(([k])=>{const [c,t]=k.split("|");if(!(c in mainTown))mainTown[c]=t;});}
+  const LOCAL_KM=12;const isLocal=a=>a.town&&mainTown[a.city]===a.town;
+  const bad=g=>!g||g.type==="locality"||g.type==="political"||g.type==="country";
+  const jobs2=[];const seen2=new Set();
+  for(let i=0;i<list.length;i++){const a=list[i];if(!isLocal(a))continue;const b=branchOf(a.city);if(!b||!b.lat)continue;const g=cache[qs[i]];
+    if(!bad(g)&&dist(b,g)<=LOCAL_KM)continue;const key=qs[i]+"|L";if(seen2.has(key))continue;seen2.add(key);
+    if(!(await fromSaved(key)))jobs2.push([key,{address:`${a.street||""} ${a.num||""}`.trim(),componentRestrictions:{country:"IL",locality:a.town}}]);}
+  await run(jobs2);
   try{const js=JSON.stringify(saved);if(mode==="db")await db.collection("imported").doc("geocache").set({json:js,updatedAt:Date.now()});else localStorage.setItem("responders-geocache",js);}catch(e){}
   if(denied)throw new Error("Google סירבה לאתר כתובות. צריך להפעיל את Geocoding API ולאפשר אותו במפתח המפה. ("+denied.slice(0,160)+")");
-  const near=(c,ll)=>{const b=cities.find(x=>x.id===c)||(d.branches&&d.branches[c]);if(!b||!b.lat)return true;return Math.hypot((ll.lat-b.lat)*111,(ll.lng-b.lng)*94.6)<60;};
   const out=[],agg={};let okR=0,failR=0,okI=0,failI=0;const j=()=>(Math.random()-.5)*0.0004;
-  list.forEach((a,i)=>{const g=cache[qs[i]];const good=g&&g.type!=="locality"&&g.type!=="political"&&g.type!=="country";
-    if(a.kind==="i"){if(!good){failI++;return;}okI++;const key=a.city+"|"+g.lat.toFixed(5)+"|"+g.lng.toFixed(5);
+  list.forEach((a,i)=>{const b=branchOf(a.city);let g=cache[qs[i]];
+    if(isLocal(a)&&b&&b.lat){if(bad(g)||dist(b,g)>LOCAL_KM){g=cache[qs[i]+"|L"];if(bad(g)||dist(b,g)>LOCAL_KM)g=null;}}
+    else if(a.kind!=="i"&&g&&b&&b.lat&&dist(b,g)>60)g=null;
+    if(bad(g)){if(a.kind==="i")failI++;else failR++;return;}
+    if(a.kind==="i"){okI++;const key=a.city+"|"+g.lat.toFixed(5)+"|"+g.lng.toFixed(5);
       agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0];agg[key][4]=+(agg[key][4]+(+a.count||1)).toFixed(2);return;}
-    if(!good||!near(a.city,g)){failR++;return;}okR++;
-    out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b"].concat(a.moto?[a.moto]:[]));});
+    okR++;out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b",a.moto||"",a.pid||""]);});
   if(!okR&&!okI)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
   d.imported=d.imported||{period:d.period||"",points:[]};d.imported.period=d.period||d.imported.period||"";
   d.imported.points=(d.imported.points||[]).concat(Object.values(agg),out);
   if(d.addressesNote)d.imported.note=d.addressesNote;
-  delete d.addresses;return {okR,failR,okI,failI,reused,asked:uniq.length};}
+  delete d.addresses;return {okR,failR,okI,failI,reused,asked};}
 /* admin: import / export */
 $("importBtn").addEventListener("click",async()=>{
   const f=$("importFile").files[0],msg=$("adminMsg");if(!f){msg.textContent="בחרו קובץ.";return;}
   let d;try{d=JSON.parse(await f.text());}catch(e){msg.textContent="הקובץ לא תקין.";return;}
+  const APP_VERSION=5;if((+d.minAppVersion||0)>APP_VERSION){msg.textContent="הקובץ דורש גרסה חדשה יותר של האתר. סגרו את הדף, פתחו אותו מחדש ונסו שוב.";return;}
   try{
     const replace=$("importReplace").checked||d.replaceAll===true;
     if(replace&&!confirm("כל הנתונים הקיימים יימחקו ויוחלפו בתוכן הקובץ. להמשיך?")){msg.textContent="בוטל.";return;}
@@ -1092,7 +1109,7 @@ $("exportBtn").addEventListener("click",()=>{
   const out={version:1,exportedAt:new Date().toISOString(),branches:{},points:{}};
   cities.forEach(c=>{const v=Object.assign({},c);delete v.id;out.branches[c.id]=v;});
   points.forEach(p=>{const v=Object.assign({},p);delete v.id;out.points[p.id]=v;});
-  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?[p.city,"i",p.lat,p.lng,p.count]:[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle].concat(p.num?[p.num]:[]))};
+  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?[p.city,"i",p.lat,p.lng,p.count]:[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle,p.num||"",p.pid||""])};
   if(TOWNS)out.towns=TOWNS;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
   a.download="responders-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
