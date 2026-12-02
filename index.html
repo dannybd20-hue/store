@@ -1072,7 +1072,7 @@ let useOrig=true;
 function pool(){return useOrig?WORIG:WALL}
 const NAMES=["","מילים בסיסיות","שמות ותארים","פעלים ויחס","מונחי הגמרא","ביטויים"];
 const PER=10,TIME=15;
-let mode="solo",level=1,target=10,qi=0,left=TIME,timer=null,lock=false,order=[],deck=[];
+let ppRun=0,mode="solo",level=1,target=10,qi=0,left=TIME,timer=null,lock=false,order=[],deck=[];
 let P=[],cur=0;
 const CHECK='<svg class="ic pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
 const XMARK='<svg class="ic pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -1131,7 +1131,7 @@ $("go").onclick=()=>{A();stopIntro();if(mode==="mp")return mpGo();const a=$("n1"
  if(mode==="solo")startLevel();else{deck=[];turnScreen("מתחילים!")}};
 function startLevel(){qi=0;order=shuf(pool().filter(x=>x.lv===level)).slice(0,PER);show("play");$("lvl").textContent="רמת קושי "+level;ask(order[qi])}
 function drawCard(){if(!deck.length)deck=shuf(pool().filter(x=>x.lv===level));return deck.pop()}
-function turnScreen(why){show("turn");$("turnWhy").textContent=why;$("turnWho").textContent=P[cur].name}
+function turnScreen(why){ppRun=0;show("turn");$("turnWhy").textContent=why;$("turnWho").textContent=P[cur].name}
 $("turnGo").onclick=()=>{A();show("play");$("lvl").textContent="רמת קושי "+level;renderDuel();ask(drawCard())};
 let curItem,lives=5,overFlag=false,okRun=0;
 const FACE='<svg viewBox="0 0 48 48" width="1em" height="1em"><circle cx="24" cy="24" r="21" fill="#fff" stroke="#000" stroke-width="3"/><circle cx="17" cy="19" r="2.8" fill="#000"/><circle cx="31" cy="19" r="2.8" fill="#000"/><path d="M14 29q10 10 20 0" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/>';
@@ -1155,8 +1155,8 @@ function timeUp(){lock=true;sOver();loseLife();showRight();$("msg").innerHTML="<
 function after(ok){
  if(mode==="solo"){if(lives<=0)return gameOver();qi++;if(qi<order.length)return ask(order[qi]);return levelDone()}
  if(P[cur].right>=target)return duelDone();
- if(ok)return ask(drawCard());
- const was=P[cur].name;cur=1-cur;sSwap();turnScreen(was+" טעה, הכדור עובר")}
+ if(ok){ppRun++;if(ppRun<5)return ask(drawCard());const w=P[cur].name;ppRun=0;cur=1-cur;sSwap();return turnScreen(w+" ענה 5 נכון ברצף, הכדור עובר")}
+ ppRun=0;const was=P[cur].name;cur=1-cur;sSwap();turnScreen(was+" טעה, הכדור עובר")}
 function levelDone(){show("done");sWin();$("rank").hidden=true;$("ds").textContent=P[0].name+", הניקוד שלך: "+P[0].score;
  if(level<5){$("dt").textContent="עברת לרמת קושי "+(level+1)+"!";$("next").textContent="המשך לרמה הבאה"}else{$("dt").textContent=P[0].name+", אתה אלוף בגמרא!";$("next").textContent="שחק שוב"}}
 function duelDone(){show("done");sWin();const w=P[cur];$("dt").textContent=w.name+" ניצח!";$("ds").textContent="הגיע ראשון ל־"+target+" תשובות נכונות";
