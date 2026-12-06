@@ -404,13 +404,13 @@ function realNeed(cid,R){
   const L=IMPORTED.filter(p=>p.city===cid&&p.type==="incident"&&p.n);
   if(!L.length)return realCache.by[ck]=null;
   const lat0=L[0].lat,kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;
-  const hasW=L.every(p=>p.hasW),has90=hasW&&L.every(p=>p.has90);
+  const hasW=L.every(p=>p.hasW),has90=hasW&&L.every(p=>p.has90),months=Math.max(1,...L.map(p=>p.months||1));
   // an event counts as fine when a responder arrived within the target time (when arrival times exist), otherwise when it got a response
   const okW=p=>has90?p.t90:p.nw.map((n,w)=>n-p.mw[w]);
   const pts=L.map(p=>{const ok=hasW?okW(p).reduce((t,v)=>t+v,0):p.ans;
     return {p,x:(p.lng-L[0].lng)*kx,y:(p.lat-lat0)*ky,ok,miss:p.n-ok,mw:hasW?p.nw.map((n,w)=>n-okW(p)[w]):null};});
   const out={evN:0,evOk:0,evAns:0,missTotal:0,metStreets:0,add:0,addW:[0,0,0],missW:[0,0,0],nW:[0,0,0],hasW,has90,recs:[],
-    near:has90&&R>0?Math.max(200,Math.round(R)):300};
+    near:has90&&R>0?Math.max(200,Math.round(R)):300,months};
   pts.forEach(q=>{out.evN+=q.p.n;out.evOk+=q.ok;out.evAns+=q.p.ans;if(q.miss<=0)out.metStreets++;
     if(hasW)for(let w=0;w<3;w++){out.nW[w]+=q.p.nw[w];out.missW[w]+=q.mw[w];}});
   const fails=pts.filter(q=>q.miss>0).map(q=>Object.assign(q,{used:false})).sort((a,b)=>b.miss-a.miss);
@@ -419,13 +419,14 @@ function realNeed(cid,R){
     const miss=grp.reduce((t,g)=>t+g.miss,0),ev=grp.reduce((t,g)=>t+g.p.n,0);
     const lat=grp.reduce((t,g)=>t+g.p.lat*g.miss,0)/miss,lng=grp.reduce((t,g)=>t+g.p.lng*g.miss,0)/miss;
     let byW=null,n;
-    if(hasW){byW=[0,1,2].map(w=>Math.min(2,grp.reduce((t,g)=>t+g.mw[w],0)));n=byW.reduce((t,v)=>t+v,0);byW.forEach((v,w)=>out.addW[w]+=v);}
-    else n=miss>=2?2:1;
-    out.recs.push({lat,lng,n,miss,ev,byW,gain:miss,real:true});out.add+=n;});
+    const perMonth=m=>{const v=m/months;return v<0.5?0:Math.min(2,Math.max(1,Math.round(v)));};
+    if(hasW){byW=[0,1,2].map(w=>perMonth(grp.reduce((t,g)=>t+g.mw[w],0)));n=byW.reduce((t,v)=>t+v,0);byW.forEach((v,w)=>out.addW[w]+=v);}
+    else n=perMonth(miss);
+    if(n)out.recs.push({lat,lng,n,miss,ev,byW,gain:miss,real:true});out.add+=n;});
   return realCache.by[ck]=out;}
 const okLbl=q=>q&&q.has90?"כונן תוך 90 שניות":"מענה";
 const ruleText=q=>(q.has90?"אירוע נחשב תקין רק אם כונן הגיע תוך 90 שניות (הזמנים בדוח בדקות שלמות, אז זה הגעה באותה דקה או בדקה שאחרי הקבלה). ":"")+
-  `רחוב שבכל האירועים בו היה ${okLbl(q)}: לא צריך להוסיף. מקום שבו אירוע אחד היה בלי ${okLbl(q)}: +1 כונן. מקום עם 2 ומעלה: +2. נספר בנפרד לבוקר (07–15), ערב (15–23) ולילה (23–07), ומקומות עד ${fmt(q.near)} מ׳ זה מזה`+(q.has90?" (המרחק שכונן עובר ב-90 שניות)":"")+" חולקים המלצה אחת.";
+  (q.months>1?`הנתונים מ-${fmt(q.months)} חודשים, והספירה היא ממוצע לחודש. `:"")+`רחוב שבכל האירועים בו היה ${okLbl(q)}: לא צריך להוסיף. מקום שבו אירוע אחד ${q.months>1?"בחודש (בממוצע) ":""}היה בלי ${okLbl(q)}: +1 כונן. מקום עם 2 ומעלה: +2.${q.months>1?" פחות מחצי אירוע בחודש: לא נכנס.":""} נספר בנפרד לבוקר (07–15), ערב (15–23) ולילה (23–07), ומקומות עד ${fmt(q.near)} מ׳ זה מזה`+(q.has90?" (המרחק שכונן עובר ב-90 שניות)":"")+" חולקים המלצה אחת.";
 function branchStatus(r){
   if(r.missing.length)return["miss","חסרים נתונים"];
   if(r.real){const ok=r.real.evOk/r.real.evN;return status(ok,r.Pr);}
@@ -512,7 +513,7 @@ const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_stre
 let IMPORTED=[],IMP_PERIOD="";
 let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
 const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
-  IMPORTED=d.points.map((q,i)=>q[1]==="i"?{id:"imp"+i,city:q[0],type:"incident",lat:q[2],lng:q[3],count:q[4],n:+q[5]||0,ans:+q[6]||0,resp:+q[7]||0,mw:[+q[8]||0,+q[9]||0,+q[10]||0],nw:[+q[11]||0,+q[12]||0,+q[13]||0],hasW:q.length>8,t90:[+q[14]||0,+q[15]||0,+q[16]||0],has90:q.length>14,imported:true}
+  IMPORTED=d.points.map((q,i)=>q[1]==="i"?{id:"imp"+i,city:q[0],type:"incident",lat:q[2],lng:q[3],count:q[4],n:+q[5]||0,ans:+q[6]||0,resp:+q[7]||0,mw:[+q[8]||0,+q[9]||0,+q[10]||0],nw:[+q[11]||0,+q[12]||0,+q[13]||0],hasW:q.length>8,t90:[+q[14]||0,+q[15]||0,+q[16]||0],has90:q.length>14,months:+q[17]||1,imported:true}
     :{id:"imp"+i,city:q[0],type:"responder",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",num:q[6]||"",pid:q[7]||"",active:q[1]!=="g",imported:true});return d;}).catch(()=>null);
 const allPoints=()=>points.concat(IMPORTED);
 async function readImported(key){
@@ -1167,12 +1168,12 @@ async function geocodeAddresses(d,msg){
     else if(a.kind!=="i"&&g&&b&&b.lat&&dist(b,g)>60)g=null;
     if(bad(g)){if(a.kind==="i")failI++;else failR++;return;}
     if(a.kind==="i"){okI++;const key=a.city+"|"+g.lat.toFixed(5)+"|"+g.lng.toFixed(5);
-      agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0,0,0,0,0,0,0,0,0,0,0,0,0];const r=agg[key];r[4]=+(r[4]+(+a.count||1)).toFixed(2);
-      if(a.n!=null){r[5]+=+a.n||0;r[6]+=+a.ans||0;r[7]+=+a.resp||0;for(let w=0;w<3;w++){r[8+w]+=+((a.mw||[])[w])||0;r[11+w]+=+((a.nw||[])[w])||0;r[14+w]+=+((a.t90||[])[w])||0;}if(a.t90)with90.add(key);}return;}
+      agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0,0,0,0,0,0,0,0,0,0,0,0,0,1];const r=agg[key];r[4]=+(r[4]+(+a.count||1)).toFixed(2);
+      if(a.n!=null){r[5]+=+a.n||0;r[6]+=+a.ans||0;r[7]+=+a.resp||0;for(let w=0;w<3;w++){r[8+w]+=+((a.mw||[])[w])||0;r[11+w]+=+((a.nw||[])[w])||0;r[14+w]+=+((a.t90||[])[w])||0;}if(a.t90)with90.add(key);r[17]=Math.max(r[17],+a.months||1);}return;}
     okR++;out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b",a.moto||"",a.pid||""]);});
   if(!okR&&!okI)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
   d.imported=d.imported||{period:d.period||"",points:[]};d.imported.period=d.period||d.imported.period||"";
-  d.imported.points=(d.imported.points||[]).concat(Object.entries(agg).map(([k,r])=>with90.has(k)?r:r.slice(0,14)),out);
+  d.imported.points=(d.imported.points||[]).concat(Object.entries(agg).map(([k,r])=>with90.has(k)?(r[17]>1?r:r.slice(0,17)):r.slice(0,14)),out);
   if(d.addressesNote)d.imported.note=d.addressesNote;
   delete d.addresses;return {okR,failR,okI,failI,reused,asked};}
 /* admin: import / export */
@@ -1210,7 +1211,7 @@ $("exportBtn").addEventListener("click",()=>{
   const out={version:1,exportedAt:new Date().toISOString(),branches:{},points:{}};
   cities.forEach(c=>{const v=Object.assign({},c);delete v.id;out.branches[c.id]=v;});
   points.forEach(p=>{const v=Object.assign({},p);delete v.id;out.points[p.id]=v;});
-  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?(p.n?[p.city,"i",p.lat,p.lng,p.count,p.n,p.ans,p.resp,...(p.hasW?p.mw.concat(p.nw,p.has90?p.t90:[]):[])]:[p.city,"i",p.lat,p.lng,p.count]):[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle,p.num||"",p.pid||""])};
+  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?(p.n?[p.city,"i",p.lat,p.lng,p.count,p.n,p.ans,p.resp,...(p.hasW?p.mw.concat(p.nw,p.has90?p.t90:[],p.has90&&p.months>1?[p.months]:[]):[])]:[p.city,"i",p.lat,p.lng,p.count]):[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle,p.num||"",p.pid||""])};
   if(TOWNS)out.towns=TOWNS;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
   a.download="responders-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
