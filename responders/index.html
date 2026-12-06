@@ -388,11 +388,40 @@ function compute(raw){
   const oldStd=c.population>0?Math.ceil(c.population*3/T.oldPer):0;
   const qWorst=act.length?Math.min(...act.map(w=>w.avail))*resp:0;
   const kMap=qWorst>0?Math.max(1,Math.ceil(lam/qWorst)):Infinity;       // map: active responders needed within reach of each point
-  return {c,T,sec,Pr,Pd,travel,radius,A,a,lam,wins,worst,weakest,required,gap:isFinite(required)?Math.max(0,required-c.active):NaN,
+  const out={c,T,sec,Pr,Pd,travel,radius,A,a,lam,wins,worst,weakest,required,gap:isFinite(required)?Math.max(0,required-c.active):NaN,
     oldStd,missing,kMap,callsPerActive:c.active?c.callsMonth/c.active:NaN};
+  // with real response data, the requirement follows what actually happened
+  const rn=raw&&raw.id?realNeed(raw.id):null;
+  if(rn&&c.active&&!missing.length){out.real=rn;out.modelRequired=required;out.required=c.active+rn.add;out.gap=rn.add;}
+  return out;
 }
+/* real response data from the event report: streets where every event got a response need nothing;
+   places with unanswered events get +1 (one miss) or +2 (two or more) per shift; places up to 300 m apart share one recommendation */
+let realCache={src:null,by:{}};
+function realNeed(cid){
+  if(realCache.src!==IMPORTED){realCache={src:IMPORTED,by:{}};}
+  if(cid in realCache.by)return realCache.by[cid];
+  const L=IMPORTED.filter(p=>p.city===cid&&p.type==="incident"&&p.n);
+  if(!L.length)return realCache.by[cid]=null;
+  const lat0=L[0].lat,kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;
+  const pts=L.map(p=>({p,x:(p.lng-L[0].lng)*kx,y:(p.lat-lat0)*ky}));
+  const hasW=L.every(p=>p.hasW);
+  const out={evN:0,evAns:0,missTotal:0,metStreets:0,add:0,addW:[0,0,0],missW:[0,0,0],nW:[0,0,0],hasW,recs:[]};
+  pts.forEach(q=>{const p=q.p;out.evN+=p.n;out.evAns+=p.ans;if(p.ans>=p.n)out.metStreets++;
+    if(hasW)for(let w=0;w<3;w++){out.nW[w]+=p.nw[w];out.missW[w]+=p.mw[w];}});
+  const fails=pts.filter(q=>q.p.n>q.p.ans).map(q=>Object.assign(q,{miss:q.p.n-q.p.ans,used:false})).sort((a,b)=>b.miss-a.miss);
+  out.missTotal=fails.reduce((t,f)=>t+f.miss,0);
+  fails.forEach(f=>{if(f.used)return;const grp=fails.filter(g=>!g.used&&Math.hypot(g.x-f.x,g.y-f.y)<=300);grp.forEach(g=>g.used=true);
+    const miss=grp.reduce((t,g)=>t+g.miss,0),ev=grp.reduce((t,g)=>t+g.p.n,0);
+    const lat=grp.reduce((t,g)=>t+g.p.lat*g.miss,0)/miss,lng=grp.reduce((t,g)=>t+g.p.lng*g.miss,0)/miss;
+    let byW=null,n;
+    if(hasW){byW=[0,1,2].map(w=>Math.min(2,grp.reduce((t,g)=>t+g.p.mw[w],0)));n=byW.reduce((t,v)=>t+v,0);byW.forEach((v,w)=>out.addW[w]+=v);}
+    else n=miss>=2?2:1;
+    out.recs.push({lat,lng,n,miss,ev,byW,gain:miss,real:true});out.add+=n;});
+  return realCache.by[cid]=out;}
 function branchStatus(r){
   if(r.missing.length)return["miss","חסרים נתונים"];
+  if(r.real){const ok=r.real.evAns/r.real.evN;return status(ok,r.Pr);}
   const w=r.weakest;if(!w)return["miss","חסרים נתונים"];
   if(w.pRespNow>=r.Pr&&w.pRedNow>=r.Pd)return["ok","עומד ביעד"];
   if(w.pRespNow>=r.Pr-0.1)return["warn","קרוב ליעד"];
@@ -570,21 +599,9 @@ function analyze(city,d){
   // with response data from the report: recommend by what actually happened.
   // streets where every event got a response need nothing; places with unanswered events get +1 (one miss) or +2 (two or more),
   // and nearby places (up to 300 m) share one recommendation.
-  const real=D.filter(p=>p.real);
-  if(real.length){res.real=true;res.recs=[];res.addTotal=0;res.addW=[0,0,0];res.missW=[0,0,0];
-    res.evN=real.reduce((t,p)=>t+p.real.n,0);res.evAns=real.reduce((t,p)=>t+p.real.ans,0);
-    const fails=real.filter(p=>p.real.n>p.real.ans).map(p=>({p,miss:p.real.n-p.real.ans,used:false})).sort((a,b)=>b.miss-a.miss);
-    const NEAR=300;
-    fails.forEach(f=>{if(f.used)return;const grp=fails.filter(g=>!g.used&&Math.hypot(g.p.x-f.p.x,g.p.y-f.p.y)<=NEAR);grp.forEach(g=>g.used=true);
-      const miss=grp.reduce((t,g)=>t+g.miss,0),ev=grp.reduce((t,g)=>t+g.p.real.n,0);
-      const x=grp.reduce((t,g)=>t+g.p.x*g.miss,0)/miss,y=grp.reduce((t,g)=>t+g.p.y*g.miss,0)/miss;const [lat,lng]=d.ll(x,y);
-      const hasW=grp.every(g=>g.p.real.hasW);let byW=null,n;
-      if(hasW){const mw=[0,1,2].map(w=>grp.reduce((t,g)=>t+g.p.real.mw[w],0));byW=mw.map(m=>m>=2?2:m);n=byW.reduce((t,v)=>t+v,0);
-        byW.forEach((v,w)=>res.addW[w]+=v);res.missW=res.missW.map((v,w)=>v+mw[w]);}
-      else n=miss>=2?2:1;
-      res.recs.push({lat,lng,n,miss,ev,byW,gain:miss,street:nearestStreet(d,x,y),real:true});res.addTotal+=n;});
-    res.missTotal=fails.reduce((t,f)=>t+f.miss,0);
-    res.nW=[0,1,2].map(w=>real.reduce((t,p)=>t+(p.real.nw?p.real.nw[w]:0),0));}
+  const rn=realNeed(city.id);
+  if(rn){Object.assign(res,{real:true,evN:rn.evN,evAns:rn.evAns,missTotal:rn.missTotal,addW:rn.addW,missW:rn.missW,nW:rn.nW,addTotal:rn.add,
+    recs:rn.recs.map(q=>{const [x,y]=d.xy(q.lat,q.lng);return Object.assign({},q,{street:nearestStreet(d,x,y)});})});}
   return res;
 }
 
@@ -930,6 +947,22 @@ function renderBranchResults(){
   const tgt=h("p",{class:"target-line"},"יעד ",h("b",null,r.T.label),": כונן אחד לפחות תוך ",h("b",null,secTxt(r.sec))," ב-",h("b",null,pct(r.Pr))," מהקריאות, ו-3 כוננים ומעלה ב-",h("b",null,pct(r.Pd)),".");
   if(r.missing.length){box.replaceChildren(tgt,h("div",{class:"notice"},"כדי לחשב, חסרים: ",h("b",null,r.missing.join(", ")),". אפשר למלא בטופס למטה."));
     if(r.oldStd)box.append(h("div",{class:"kpis"},kpi("תקן קיים לפי תושבים",fmt(r.oldStd),`3 ל-${fmt(r.T.oldPer)} תושבים`)));}
+  else if(r.real){const q=r.real,diff=r.required-r.oldStd;
+    box.replaceChildren(h("p",{class:"target-line"},"החישוב לפי ",h("b",null,"מה שקרה בפועל")," בדוח האירועים (",IMP_PERIOD,"): ",h("b",null,fmt(q.evAns))," מתוך ",h("b",null,fmt(q.evN))," אירועים קיבלו מענה (",h("b",null,fmt(100*q.evAns/q.evN)+"%"),")."),
+      h("div",{class:"kpis"},
+        kpi("כוננים פעילים להוסיף",fmt(r.gap),r.gap?`כדי שיהיה מענה במקומות שבהם ${fmt(q.missTotal)} אירועים לא קיבלו מענה`:"כל האירועים קיבלו מענה","hero"),
+        kpi("תקן לפי מענה בפועל",fmt(r.required),`${fmt(r.c.active)} פעילים היום + ${fmt(r.gap)} להוסיף`),
+        kpi("תקן קיים (לפי תושבים)",fmt(r.oldStd),r.oldStd?(diff>0?`גבוה ב-${fmt(diff)}`:diff<0?`נמוך ב-${fmt(-diff)}`:"זהה"):"הזינו מספר תושבים"),
+        kpi("כוננים פעילים היום",fmt(r.c.active),isFinite(r.callsPerActive)?`${fmt(r.callsPerActive,1)} קריאות בחודש לכל כונן פעיל`:"")),
+      h("div",null,h("h3",{style:"margin-bottom:8px"},"איך זה מחושב"),
+        h("p",{class:"small",style:"margin:0 0 8px"},`רחוב שכל האירועים בו קיבלו מענה: לא צריך להוסיף (${fmt(q.metStreets)} רחובות). מקום שאירוע אחד בו לא קיבל מענה: +1 כונן. מקום עם 2 ומעלה בלי מענה: +2. נספר בנפרד לבוקר, ערב ולילה, ומקומות עד 300 מ׳ זה מזה חולקים המלצה. ${fmt(q.recs.length)} מקומות על המפה.`),
+        q.hasW?h("div",{class:"tbl-wrap"},h("table",null,
+          h("thead",null,h("tr",null,h("th",{text:"משמרת"}),h("th",{text:"אירועים"}),h("th",{text:"בלי מענה"}),h("th",{text:"מענה"}),h("th",{text:"כוננים להוסיף"}))),
+          h("tbody",null,[0,1,2].map(w=>{const n=q.nW[w],m=q.missW[w],ok=n?(n-m)/n:1;
+            return h("tr",null,h("td",{text:SHIFTS[w]}),h("td",{class:"n",text:fmt(n)}),h("td",{class:"n",text:fmt(m)}),
+              h("td",{class:"n"},h("span",{class:"pill "+status(ok,r.Pr)[0],text:fmt(100*ok)+"%"})),h("td",{class:"n",text:fmt(q.addW[w])}));})))):null,
+        h("p",{class:"muted small",style:"margin:6px 0 0"},`לפי המודל התאורטי (זמינות והיענות משוערות) יצא ${fmt(r.modelRequired)}. כשיש נתוני מענה אמיתיים, האתר משתמש בהם.`)));
+  }
   else{
     const w=r.worst, diff=r.required-r.oldStd;
     box.replaceChildren(tgt,
