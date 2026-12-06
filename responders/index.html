@@ -476,7 +476,7 @@ const osmP=Promise.resolve(null);const _unusedOsm=()=>fetch("maps/jerusalem_stre
 let IMPORTED=[],IMP_PERIOD="";
 let dataReadyResolve;const dataReady=new Promise(r=>dataReadyResolve=r);
 const impP=dataReady.then(()=>readImported("points")).then(d=>{IMP_PERIOD=d.period;
-  IMPORTED=d.points.map((q,i)=>q[1]==="i"?{id:"imp"+i,city:q[0],type:"incident",lat:q[2],lng:q[3],count:q[4],n:+q[5]||0,ans:+q[6]||0,resp:+q[7]||0,imported:true}
+  IMPORTED=d.points.map((q,i)=>q[1]==="i"?{id:"imp"+i,city:q[0],type:"incident",lat:q[2],lng:q[3],count:q[4],n:+q[5]||0,ans:+q[6]||0,resp:+q[7]||0,mw:[+q[8]||0,+q[9]||0,+q[10]||0],nw:[+q[11]||0,+q[12]||0,+q[13]||0],hasW:q.length>8,imported:true}
     :{id:"imp"+i,city:q[0],type:"responder",lat:q[2],lng:q[3],count:q[4],vehicle:q[5]||"b",num:q[6]||"",pid:q[7]||"",active:q[1]!=="g",imported:true});return d;}).catch(()=>null);
 const allPoints=()=>points.concat(IMPORTED);
 async function readImported(key){
@@ -511,7 +511,7 @@ const clean=s=>String(s||"").replace(/["'״׳`]/g,"").replace(/^(רחוב|רח|�
 
 /* ================= map analysis ================= */
 function analyze(city,d){
-  const r=compute(city), R=r.radius, k=r.kMap, c=r.c;
+  const r=compute(city), R=r.radius, c=r.c, k=isFinite(r.kMap)?1:Infinity; // map goal: at least one active responder within reach of every event
   const res={r,R,k,demand:[],streetStatus:{},unmatched:[],recs:[],resp:[],addTotal:0};
   const myPts=allPoints().filter(p=>p.city===city.id);
   res.resp=myPts.filter(p=>p.type==="responder").map(p=>{const [x,y]=d.xy(p.lat,p.lng);return Object.assign({x,y},p);});
@@ -527,7 +527,7 @@ function analyze(city,d){
     idx.forEach(i=>{const p=d.samples[i];res.demand.push({x:p.x,y:p.y,w,kind:"street",ti,si:p.si});});});
   // demand: manual incident points
   const inArea=(x,y)=>d.custom?inside(d,x,y):(!d.synthetic||!d.rings.length||Math.hypot(x,y)<=d.radius+R);
-  myPts.filter(p=>p.type==="incident").forEach(p=>{const [x,y]=d.xy(p.lat,p.lng);if(p.imported&&!inArea(x,y))return;const w=Math.max(0,num(p.count,1));listed+=w;res.demand.push({x,y,w,kind:"inc",id:p.id});});
+  myPts.filter(p=>p.type==="incident").forEach(p=>{const [x,y]=d.xy(p.lat,p.lng);if(p.imported&&!inArea(x,y))return;const w=Math.max(0,num(p.count,1));listed+=w;res.demand.push({x,y,w,kind:"inc",id:p.id,real:p.n?p:null});});
   // demand: city-wide grid for the rest
   const g=Math.max(120,R*0.7), grid=[];
   const xs=d.rings.flat().map(p=>p[0]), ys=d.rings.flat().map(p=>p[1]);
@@ -536,6 +536,8 @@ function analyze(city,d){
   const hasData=listed>0, f=hasData&&c.callsMonth>listed?c.callsMonth/listed:1;
   if(f!==1)res.demand.forEach(p=>p.w*=f);
   res.demand.forEach(p=>p.req=k);
+  // streets where the report shows events already get a response: no extra responders needed there
+  res.metStreets=0;res.demand.forEach(p=>{if(p.real&&p.real.ans>=p.real.n){p.req=0;p.met=true;res.metStreets++;}});
   const rest=hasData?0:Math.max(0,c.callsMonth), gw=hasData?0.02:Math.max(0.05,grid.length?rest/grid.length:0);
   // with real addresses, only populated places need the minimum service level: grid points near events or responders
   let gridUse=grid;
@@ -565,6 +567,24 @@ function analyze(city,d){
     const q=byIdx.get(best);q.n++;q.gain+=bg;res.addTotal++;
   }
   res.covAfter=tot?after/tot:0;
+  // with response data from the report: recommend by what actually happened.
+  // streets where every event got a response need nothing; places with unanswered events get +1 (one miss) or +2 (two or more),
+  // and nearby places (up to 300 m) share one recommendation.
+  const real=D.filter(p=>p.real);
+  if(real.length){res.real=true;res.recs=[];res.addTotal=0;res.addW=[0,0,0];res.missW=[0,0,0];
+    res.evN=real.reduce((t,p)=>t+p.real.n,0);res.evAns=real.reduce((t,p)=>t+p.real.ans,0);
+    const fails=real.filter(p=>p.real.n>p.real.ans).map(p=>({p,miss:p.real.n-p.real.ans,used:false})).sort((a,b)=>b.miss-a.miss);
+    const NEAR=300;
+    fails.forEach(f=>{if(f.used)return;const grp=fails.filter(g=>!g.used&&Math.hypot(g.p.x-f.p.x,g.p.y-f.p.y)<=NEAR);grp.forEach(g=>g.used=true);
+      const miss=grp.reduce((t,g)=>t+g.miss,0),ev=grp.reduce((t,g)=>t+g.p.real.n,0);
+      const x=grp.reduce((t,g)=>t+g.p.x*g.miss,0)/miss,y=grp.reduce((t,g)=>t+g.p.y*g.miss,0)/miss;const [lat,lng]=d.ll(x,y);
+      const hasW=grp.every(g=>g.p.real.hasW);let byW=null,n;
+      if(hasW){const mw=[0,1,2].map(w=>grp.reduce((t,g)=>t+g.p.real.mw[w],0));byW=mw.map(m=>m>=2?2:m);n=byW.reduce((t,v)=>t+v,0);
+        byW.forEach((v,w)=>res.addW[w]+=v);res.missW=res.missW.map((v,w)=>v+mw[w]);}
+      else n=miss>=2?2:1;
+      res.recs.push({lat,lng,n,miss,ev,byW,gain:miss,street:nearestStreet(d,x,y),real:true});res.addTotal+=n;});
+    res.missTotal=fails.reduce((t,f)=>t+f.miss,0);
+    res.nW=[0,1,2].map(w=>real.reduce((t,p)=>t+(p.real.nw?p.real.nw[w]:0),0));}
   return res;
 }
 
@@ -668,11 +688,13 @@ const ICON_MOTO='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="
 const ICON_BAG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V6.6A1.6 1.6 0 0 1 10.6 5h2.8A1.6 1.6 0 0 1 15 6.6V8" fill="none" stroke="#fff" stroke-width="1.9"/><rect x="4.5" y="8" width="15" height="11.5" rx="2.2" fill="#fff"/><path d="M12 10.6v6.3M8.85 13.75h6.3" stroke="#f28c00" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const UH_PETALS=[0,60,120,180,240,300].map(a=>'<ellipse cx="12" cy="6.6" rx="3.3" ry="5.6" transform="rotate('+a+' 12 12)"/>').join("");
 const ICON_UH='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="#d71920" stroke="#fff" stroke-width="1.1">'+UH_PETALS+'</g><g fill="#d71920">'+UH_PETALS+'</g><circle cx="12" cy="12" r="3.1" fill="#fff"/></svg>';
+const SHIFTS=["בבוקר (07–15)","בערב (15–23)","בלילה (23–07)"],SHIFT_SHORT=["בוקר","ערב","לילה"];
 function impSum(cid){const L=IMPORTED.filter(p=>p.city===cid&&p.type==="incident"&&p.n);if(!L.length)return "";
   const n=L.reduce((t,p)=>t+p.n,0),an=L.reduce((t,p)=>t+p.ans,0),rs=L.reduce((t,p)=>t+p.resp,0);
   return ` באירועים שעל המפה: ${fmt(an)} מתוך ${fmt(n)} קיבלו מענה (${fmt(100*an/n)}%), ובממוצע הגיעו ${fmt(rs/n,1)} כוננים לאירוע.`;}
 function incTip(p){if(!p.n)return `${fmt(p.count,1)} אירועים בחודש ברחוב הזה (מהדוח)`;
-  return `${fmt(p.n)} ${p.n===1?"אירוע":"אירועים"} ברחוב הזה בתקופת הדוח · ${p.n===1?(p.ans?"קיבל מענה":"לא קיבל מענה"):fmt(p.ans)+" קיבלו מענה"}${p.n===1?"":` (${fmt(100*p.ans/p.n)}%)`} · ${fmt(p.resp)} ${p.resp===1?"כונן הגיע":"כוננים הגיעו"} (${fmt(p.resp/p.n,1)} לאירוע)`;}
+  const byW=p.hasW&&p.n>p.ans?" (בלי מענה: "+p.mw.map((m,w)=>m?`${fmt(m)} ${SHIFT_SHORT[w]}`:"").filter(Boolean).join(", ")+")":"";
+  return `${fmt(p.n)} ${p.n===1?"אירוע":"אירועים"} ברחוב הזה בתקופת הדוח · ${p.n===1?(p.ans?"קיבל מענה":"לא קיבל מענה"):fmt(p.ans)+" קיבלו מענה"}${p.n===1?"":` (${fmt(100*p.ans/p.n)}%)`}${byW} · ${fmt(p.resp)} ${p.resp===1?"כונן הגיע":"כוננים הגיעו"} (${fmt(p.resp/p.n,1)} לאירוע)`;}
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
 function vehTip(p){return (p.active?"כונן פעיל":"כונן לא פעיל")+(p.pid?" "+p.pid:"")+(p.vehicle==="m"&&p.num?" · אופנוע "+p.num:"");}
@@ -699,7 +721,7 @@ function drawDynamic(){
     L_.circleMarker([lat,lng],{renderer,radius:4,weight:1.5,color:p.cov===0?bad:warn,opacity:.8,fill:false,interactive:false}).addTo(layers.gaps);});
   IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{const [x,y]=curData.xy(p.lat,p.lng);const inA=curData.custom?inside(curData,x,y):(!curData.synthetic||!curData.rings.length||Math.hypot(x,y)<=curData.radius+a.R);
     L_.marker([p.lat,p.lng],{icon:uhIcon(p,inA),keyboard:false,zIndexOffset:300})
-      .bindTooltip(incTip(p)+(inA?"":" · מחוץ לגזרה, לא נספר"),{direction:"top"}).addTo(layers.incidents);});
+      .bindTooltip(incTip(p)+(!inA?" · מחוץ לגזרה, לא נספר":p.n&&p.ans>=p.n?" · כל האירועים כאן קיבלו מענה, לא צריך להוסיף":p.n?" · היו כאן אירועים בלי מענה, נכנס להמלצות":""),{direction:"top"}).addTo(layers.incidents);});
   points.filter(p=>p.city===city.id&&p.type==="incident").forEach(p=>{
     const m=L_.marker([p.lat,p.lng],{icon:incIcon(p),draggable:true,zIndexOffset:800,title:p.label||"מוקד אירועים"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.incidents);});
@@ -707,7 +729,7 @@ function drawDynamic(){
   a.resp.filter(p=>!p.imported).forEach(p=>{const m=L_.marker([p.lat,p.lng],{icon:respIcon(p),draggable:true,zIndexOffset:st.selPoint===p.id?1000:400,title:p.label||"כונן"});
     m.on("click",e=>{L_.DomEvent.stopPropagation(e);selectPoint(p.id);});m.on("dragend",()=>movePoint(p.id,m.getLatLng()));m.addTo(layers.resp);});
   if(st.layers.recs)a.recs.forEach((q,i)=>{L_.marker([q.lat,q.lng],{interactive:true,zIndexOffset:3000,title:"המלצה "+(i+1),icon:L_.divIcon({className:"",iconSize:[30,30],iconAnchor:[15,15],html:'<div class="mk-rec">+'+q.n+"</div>"})})
-    .bindTooltip(`המלצה ${i+1}: להוסיף כאן ${q.n>1?fmt(q.n)+" כוננים פעילים":"כונן פעיל אחד"}, כלומר כוננים שגרים או עומדים עד ${fmt(a.R)} מ׳ מהנקודה. ככה האירועים באזור יקבלו ${fmt(a.k)} כוננים בטווח.`,{direction:"top"}).addTo(layers.recs);});
+    .bindTooltip(q.real?(q.byW?`המלצה ${i+1}${q.street?" ("+q.street+")":""}: להוסיף כאן `+q.byW.map((v,w)=>v?`${v>1?"2 כוננים זמינים":"כונן זמין"} ${SHIFTS[w]}`:"").filter(Boolean).join(" ו")+`. באזור הזה ${q.miss===1?"אירוע אחד לא קיבל":fmt(q.miss)+" אירועים לא קיבלו"} מענה מתוך ${fmt(q.ev)} בתקופת הדוח.`:`המלצה ${i+1}: להוסיף כאן ${q.n>1?"2 כוננים פעילים":"כונן פעיל אחד"}${q.street?" ("+q.street+")":""}. באזור הזה ${q.miss===1?"אירוע אחד לא קיבל":fmt(q.miss)+" אירועים לא קיבלו"} מענה מתוך ${fmt(q.ev)} בתקופת הדוח.`):`המלצה ${i+1}: להוסיף כאן ${q.n>1?fmt(q.n)+" כוננים פעילים":"כונן פעיל אחד"}, כלומר כוננים שגרים או עומדים עד ${fmt(a.R)} מ׳ מהנקודה. ככה לאירועים באזור יהיה לפחות כונן אחד בטווח.`,{direction:"top"}).addTo(layers.recs);});
   drawBranches();drawAllPts();renderPanel();
 }
 function movePoint(id,ll){const p=points.find(x=>x.id===id);if(!p)return;p.lat=+ll.lat.toFixed(6);p.lng=+ll.lng.toFixed(6);savePoint(p);scheduleDraw();}
@@ -792,7 +814,7 @@ function renderPanel(){
   const r=compute(city);
   $("clock").textContent=`יעד: ${secTxt(r.sec)}`;
   P.append(h("div",null,h("h2",null,city.name),
-    h("div",{class:"muted small num",text:`${r.T.label} · רדיוס הגעה ${fmt(r.radius)} מ׳ · צריך ${isFinite(r.kMap)?fmt(r.kMap):"—"} כוננים פעילים בטווח של כל נקודה`})));
+    h("div",{class:"muted small num",text:`${r.T.label} · רדיוס הגעה ${fmt(r.radius)} מ׳ · המטרה במפה: לפחות כונן פעיל אחד בטווח של כל אירוע`})));
   if(!a)return;
   if(curData&&curData.synthetic)P.append(h("p",{class:"notice small",style:"margin:0"},curData.custom?"הקו המקווקו הוא גבול הגזרה. רק אירועים בתוכו נספרים, וההמלצות רק בתוכו. אירועים מחוץ לגזרה מוצגים חיוורים.":curData.noArea?"הזינו את שטח הסניף בלשונית \"סניפים\" כדי לראות את אזור הכיסוי. ":"",
     curData.hasStreets?"העיגול המקווקו הוא שטח הסניף, לפי פריסת האירועים. ההמלצות מציינות את הרחוב הקרוב.":"העיגול המקווקו הוא שטח הסניף שהוזן. ההמלצות מציינות את היישוב הקרוב."));
@@ -800,11 +822,16 @@ function renderPanel(){
   const [cls]=status(a.covFull,r.Pr);
   P.append(h("div",{class:"stats"},
     stat(`כוננים להוסיף ב-${fmt(a.recs.length)} מיקומים`,fmt(a.addTotal),"hero"),
-    stat(`קריאות עם ${fmt(a.k)}+ כוננים בטווח`,fmt(a.covFull*100)+"%",cls),
-    stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act)),
-    stat("אחרי ההוספה",fmt(a.covAfter*100)+"%","ok")));
+    ...(a.real?[stat("אירועים שקיבלו מענה",fmt(100*a.evAns/a.evN)+"%",status(a.evAns/a.evN,r.Pr)[0]),
+      stat("אירועים בלי מענה",fmt(a.missTotal)),
+      stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act))]
+    :[stat(`קריאות עם כונן בטווח`,fmt(a.covFull*100)+"%",cls),
+      stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act)),
+      stat("אחרי ההוספה",fmt(a.covAfter*100)+"%","ok")])));
+  if(a.real&&a.nW&&a.nW.some(v=>v))P.append(h("div",{class:"stats"},...[0,1,2].map(w=>{const n=a.nW[w],m=a.missW[w],ok=n?(n-m)/n:1;
+    return stat(`${SHIFT_SHORT[w]}: ${fmt(100*ok)}% מענה (${fmt(m)} מתוך ${fmt(n)} בלי מענה)`,`+${fmt(a.addW[w])}`,a.addW[w]?status(ok,r.Pr)[0]:"ok");})));
   const impR=a.resp.filter(p=>p.imported&&p.active!==false).length,impG=a.resp.filter(p=>p.imported&&p.active===false).length,impI=IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").length;
-  if(impR||impI)P.append(h("p",{class:"small datanote"},h("b",null,"מהדוח: "),`${fmt(impR)} כוננים פעילים${impG?`, ${fmt(impG)} רשומים לא פעילים`:""} ו-${fmt(impI)} רחובות עם אירועים (${IMP_PERIOD}).${impSum(city.id)} המיקום ברמת רחוב, בלי שמות. כתובות שלא נמצאו במפה עדיין לא מופיעות.`));
+  if(impR||impI)P.append(h("p",{class:"small datanote"},h("b",null,"מהדוח: "),`${fmt(impR)} כוננים פעילים${impG?`, ${fmt(impG)} רשומים לא פעילים`:""} ו-${fmt(impI)} רחובות עם אירועים (${IMP_PERIOD}).${impSum(city.id)}${a&&a.real?` ההמלצות לפי מה שקרה בפועל: ברחוב שכל האירועים בו קיבלו מענה לא צריך להוסיף. במקום שאירוע אחד לא קיבל מענה מוסיפים כונן אחד, ובמקום שהיו 2 ומעלה בלי מענה מוסיפים 2. הספירה נפרדת לבוקר (07–15), ערב (15–23) ולילה (23–07), כך שההמלצה אומרת גם באיזה זמן הכונן צריך להיות זמין. מקומות במרחק עד 300 מ׳ זה מזה מקבלים המלצה משותפת.`:""} המיקום ברמת רחוב, בלי שמות. כתובות שלא נמצאו במפה עדיין לא מופיעות.`));
   if(act<r.c.active)P.append(h("p",{class:"muted small",style:"margin:0"},`בנתוני הסניף רשומים ${fmt(r.c.active)} כוננים פעילים, ועל המפה מוקמו ${fmt(act)}. כדאי למקם את כולם כדי שהחישוב יהיה מדויק.`));
   if(a.unmatched.length&&!(curData&&curData.synthetic))P.append(h("p",{class:"small",style:"margin:0;color:var(--warn)"},"מוקדים מהטבלה שלא נמצאו במפה: "+a.unmatched.join(", ")+". בדקו את האיות."));
   // tools
@@ -1097,8 +1124,8 @@ async function geocodeAddresses(d,msg){
     else if(a.kind!=="i"&&g&&b&&b.lat&&dist(b,g)>60)g=null;
     if(bad(g)){if(a.kind==="i")failI++;else failR++;return;}
     if(a.kind==="i"){okI++;const key=a.city+"|"+g.lat.toFixed(5)+"|"+g.lng.toFixed(5);
-      agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0,0,0,0];const r=agg[key];r[4]=+(r[4]+(+a.count||1)).toFixed(2);
-      if(a.n!=null){r[5]+=+a.n||0;r[6]+=+a.ans||0;r[7]+=+a.resp||0;}return;}
+      agg[key]=agg[key]||[a.city,"i",+g.lat.toFixed(5),+g.lng.toFixed(5),0,0,0,0,0,0,0,0,0,0];const r=agg[key];r[4]=+(r[4]+(+a.count||1)).toFixed(2);
+      if(a.n!=null){r[5]+=+a.n||0;r[6]+=+a.ans||0;r[7]+=+a.resp||0;for(let w=0;w<3;w++){r[8+w]+=+((a.mw||[])[w])||0;r[11+w]+=+((a.nw||[])[w])||0;}}return;}
     okR++;out.push([a.city,a.active===false?"g":"r",+(g.lat+j()).toFixed(5),+(g.lng+j()).toFixed(5),1,a.vehicle||"b",a.moto||"",a.pid||""]);});
   if(!okR&&!okI)throw new Error("אף כתובת לא אותרה במפת Google, ולכן הייבוא בוטל."+(lastErr?" ("+lastErr.slice(0,160)+")":""));
   d.imported=d.imported||{period:d.period||"",points:[]};d.imported.period=d.period||d.imported.period||"";
@@ -1140,7 +1167,7 @@ $("exportBtn").addEventListener("click",()=>{
   const out={version:1,exportedAt:new Date().toISOString(),branches:{},points:{}};
   cities.forEach(c=>{const v=Object.assign({},c);delete v.id;out.branches[c.id]=v;});
   points.forEach(p=>{const v=Object.assign({},p);delete v.id;out.points[p.id]=v;});
-  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?(p.n?[p.city,"i",p.lat,p.lng,p.count,p.n,p.ans,p.resp]:[p.city,"i",p.lat,p.lng,p.count]):[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle,p.num||"",p.pid||""])};
+  if(IMPORTED.length)out.imported={period:IMP_PERIOD,points:IMPORTED.map(p=>p.type==="incident"?(p.n?[p.city,"i",p.lat,p.lng,p.count,p.n,p.ans,p.resp,...(p.hasW?p.mw.concat(p.nw):[])]:[p.city,"i",p.lat,p.lng,p.count]):[p.city,p.active?"r":"g",p.lat,p.lng,p.count,p.vehicle,p.num||"",p.pid||""])};
   if(TOWNS)out.towns=TOWNS;
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
   a.download="responders-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
