@@ -131,7 +131,7 @@ async function send(type, chatId, text) {
   if (type === 'whatsapp') {
     if (!wa || !waReady) throw new Error('וואטסאפ לא מחובר');
     markSent(type, chatId, text);
-    await wa.sendMessage(chatId, text);
+    await wa.sendMessage(chatId, text, { sendSeen: false }); // לא לסמן את צ'אט היעד כנקרא
     return;
   }
   if (type === 'telegram') {
@@ -217,6 +217,8 @@ function startWhatsApp() {
     const meName = `${me.pushname || ''}${me.wid ? ' (+' + me.wid.user + ')' : ''}`.trim();
     log('וואטסאפ מחובר:', meName);
     setAgent({ whatsapp: { state: 'ready', qr: null, error: null, me: meName } });
+    // להופיע "לא מחובר": כך הטלפון ממשיך להציג התראות, ואחרים לא רואים אתכם מחוברים.
+    wa.sendPresenceUnavailable().catch(() => {});
     loadWaChats();
   });
   wa.on('disconnected', async reason => {
