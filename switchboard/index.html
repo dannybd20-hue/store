@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Switchboard</title>
+<meta name="theme-color" content="#0e1a24">
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{
+  --bg:#0e1a24;--bg2:#122230;--panel:#15283a;--panel2:#1a3045;--line:#24405a;
+  --text:#e8eef4;--muted:#8aa1b6;--gold:#f5c04a;--gold2:#e0a82e;
+  --green:#3ecf8e;--red:#ff6b6b;--blue:#5aa9ff;--wa:#25d366;--tg:#2aabee;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 600px at 80% -10%,#1b3147 0%,transparent 60%),var(--bg);
+  color:var(--text);font-family:"Segoe UI",Rubik,Heebo,Arial,sans-serif;font-size:15px;line-height:1.5}
+a{color:var(--blue)}
+button{font:inherit;cursor:pointer}
+input,select{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
+code,.mono{font-family:Consolas,"Courier New",monospace;direction:ltr;unicode-bidi:isolate}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:8px 14px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--gold)}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#1a1300;font-weight:600}
+.btn.primary:hover{background:var(--gold2)}
+.btn.danger:hover{border-color:var(--red);color:var(--red)}
+.btn.sm{padding:4px 10px;font-size:13px}
+
+/* מבנה */
+.shell{display:flex;min-height:100vh}
+.side{width:280px;flex:none;background:rgba(10,20,29,.75);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:12px;padding:18px 18px 14px}
+.logo{width:40px;height:40px;border-radius:50%;background:var(--gold);color:#1a1300;display:grid;place-items:center;font-weight:800;font-size:18px}
+.brand b{letter-spacing:.18em;font-size:15px}
+.brand small{display:block;color:var(--muted);font-size:12px}
+.nav{overflow:auto;padding:4px 10px;flex:1}
+.nav a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:var(--text);text-decoration:none;margin-bottom:4px;border:1px solid transparent}
+.nav a:hover{background:var(--panel)}
+.nav a.on{background:linear-gradient(90deg,rgba(245,192,74,.05),rgba(245,192,74,.18));border-color:rgba(245,192,74,.35)}
+.nav a.on .t{color:var(--gold)}
+.nav .ic{width:28px;text-align:center;font-size:18px;flex:none}
+.nav .t{font-weight:600;font-size:14px}
+.nav .s{color:var(--muted);font-size:12px}
+.nav .soon{opacity:.45;cursor:default}
+.nav .soon:hover{background:none}
+.nav .sep{color:var(--muted);font-size:11px;padding:12px 12px 4px;letter-spacing:.05em}
+.foot{border-top:1px solid var(--line);padding:12px 18px;display:flex;align-items:center;gap:10px;font-size:13px}
+.foot img{width:28px;height:28px;border-radius:50%}
+.foot .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:14px;padding:14px 28px;border-bottom:1px solid var(--line);background:rgba(10,20,29,.5)}
+.top h1{margin:0;font-size:17px}
+.top .sub{color:var(--muted);font-size:12px}
+.top .grow{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;background:var(--bg2);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}
+.dot.bad{background:var(--red)}
+.dot.wait{background:var(--gold)}
+#view{padding:26px 28px 60px;max-width:1150px;width:100%}
+h2.hello{font-size:28px;margin:0 0 2px}
+h2.hello span{color:var(--gold)}
+.lead{color:var(--muted);margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:16px}
+.card h3{margin:0 0 12px;font-size:15px}
+.empty{border:1px dashed var(--line);border-radius:var(--r);padding:50px 20px;text-align:center;color:var(--muted)}
+.empty .big{width:62px;height:62px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;margin:0 auto 14px;font-size:24px}
+.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g2{grid-template-columns:1fr 1fr}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.tile .n{font-size:30px;font-weight:700}
+.tile .l{color:var(--muted);font-size:13px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:140px;padding-top:10px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.bar i{display:block;width:100%;max-width:46px;background:linear-gradient(180deg,var(--gold),var(--gold2));border-radius:6px 6px 2px 2px;min-height:2px}
+.bar small{color:var(--muted);font-size:11px}
+.bar em{font-style:normal;font-size:12px}
+.list{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.ellip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;border-radius:999px;padding:2px 9px;background:var(--bg2);border:1px solid var(--line);white-space:nowrap}
+.tag.wa{color:var(--wa);border-color:rgba(37,211,102,.35)}
+.tag.tg{color:var(--tg);border-color:rgba(42,171,238,.35)}
+.tag.ok{color:var(--green)}
+.tag.bad{color:var(--red)}
+.arrow{color:var(--gold);font-weight:700}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;position:relative;padding:0 40px 16px 0}
+.steps li::before{content:counter(s);position:absolute;right:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--gold)}
+.steps b{display:block}
+pre{background:#0a141d;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;direction:ltr;text-align:left;margin:8px 0 0;font-size:13px}
+.keybox{display:flex;gap:8px;align-items:center}
+.keybox code{flex:1;background:#0a141d;border:1px solid var(--line);border-radius:10px;padding:9px 12px;overflow:auto;white-space:nowrap}
+.qr{background:#fff;border-radius:12px;padding:10px;display:inline-block}
+.qr img{display:block;width:240px;height:240px}
+.switch{position:relative;width:40px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;background:var(--line);border-radius:999px;transition:.2s;cursor:pointer}
+.switch span::after{content:"";position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.switch input:checked+span{background:var(--green)}
+.switch input:checked+span::after{right:21px}
+.rule{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
+.rule.off{opacity:.55}
+.rule .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px}
+.toolbar .grow{flex:1}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:0;width:min(560px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog form{padding:22px}
+dialog h3{margin:0 0 16px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.two{display:grid;grid-template-columns:130px 1fr;gap:8px}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.box legend{padding:0 6px;color:var(--gold);font-size:13px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px}
+.check input{width:auto}
+.actions{display:flex;gap:8px;justify-content:flex-start;margin-top:6px}
+.center{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login{max-width:440px;text-align:center}
+.login .logo{width:64px;height:64px;font-size:28px;margin:0 auto 16px}
+.notice{background:rgba(245,192,74,.08);border:1px solid rgba(245,192,74,.35);border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:16px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--gold);padding:10px 18px;border-radius:12px;z-index:9;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+@media (max-width:860px){
+  .shell{flex-direction:column}
+  .side{width:auto;height:auto;position:static;border-inline-start:0;border-bottom:1px solid var(--line)}
+  .nav{display:flex;overflow-x:auto;padding:0 10px 10px;gap:4px}
+  .nav a{flex:none;margin:0}
+  .nav .s,.nav .sep,.nav .soon{display:none}
+  .foot{display:none}
+  .top{padding:12px 16px;flex-wrap:wrap}
+  #view{padding:18px 16px 50px}
+  .g4{grid-template-columns:1fr 1fr}
+  .g2{grid-template-columns:1fr}
+  #clock{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const CFG = window.FIREBASE_CONFIG;
+const DOWNLOAD_URL = 'https://github.com/dannybd20-hue/store/archive/refs/heads/main.zip';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateKey = (offsetDays = 0) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return d.toLocaleDateString('sv-SE'); };
+const TYPES = { whatsapp: { name: 'וואטסאפ', cls: 'wa', ic: '💬' }, telegram: { name: 'טלגרם', cls: 'tg', ic: '✈️' } };
+
+const NAV = [
+  { id: 'dash', ic: '📈', t: 'לוח מצב', s: 'כמה עבר ולאן' },
+  { id: 'agent', ic: '🖥️', t: 'הסוכן שלי', s: 'מפתח, התקנה ומצב' },
+  { id: 'rules', ic: '🔀', t: 'חוקי העברה', s: 'מה עובר לאן' },
+  { id: 'whatsapp', ic: '💬', t: 'וואטסאפ', s: 'חיבור, קבוצות ואנשי קשר' },
+  { id: 'telegram', ic: '✈️', t: 'טלגרם', s: 'בוט, קבוצות וערוצים' }
+];
+const SOON = [['⏰', 'מתוזמנות'], ['🎁', 'ברכות מעוצבות'], ['✉️', 'אימייל'], ['📊', 'גיליונות'], ['📅', 'יומן Google'], ['🔗', 'Webhook'], ['📰', 'מקורות מהאינטרנט']];
+
+const S = { user: null, view: 'dash', agent: null, rules: [], chats: [], stats: [], log: [], unsub: [], q: '' };
+let db, auth;
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200);
+}
+function copy(text) {
+  navigator.clipboard.writeText(text).then(() => toast('הועתק'), () => toast('לא הצלחתי להעתיק'));
+}
+function ms(ts) { return ts && ts.toMillis ? ts.toMillis() : 0; }
+function ago(ts) {
+  const m = ms(ts); if (!m) return '';
+  const s = Math.round((Date.now() - m) / 1000);
+  if (s < 60) return 'לפני רגע';
+  if (s < 3600) return `לפני ${Math.round(s / 60)} דק'`;
+  if (s < 86400) return `לפני ${Math.round(s / 3600)} שע'`;
+  return new Date(m).toLocaleDateString('he-IL');
+}
+function agentState() {
+  const a = S.agent;
+  if (!a) return 'never';
+  return a.online && Date.now() - ms(a.lastSeen) < 90e3 ? 'on' : 'off';
+}
+const typeTag = (type, text) => { const T = TYPES[type] || { name: type, cls: '', ic: '•' }; return `<span class="tag ${T.cls}">${T.ic} ${esc(text ?? T.name)}</span>`; };
+
+// ---------- כניסה ----------
+function renderSetup() {
+  $('#app').innerHTML = `<div class="center"><div class="card login">
+    <div class="logo">⇄</div><h2>Switchboard</h2>
+    <p class="muted">צריך לחבר את האתר לפרויקט Firebase.</p>
+    <p class="small" style="text-align:right">בקובץ <code>config.js</code> מחליפים את <code>null</code> בפרטי הפרויקט מ-Firebase Console. ההסבר המלא ב-<code>README.md</code> שבתיקייה.</p>
+  </div></div>`;
+}
+function renderLogin(err) {
+  $('#app').innerHTML = `<div class="center"><div class="card login">
+    <div class="logo">⇄</div><h2 style="margin:0 0 6px">Switchboard</h2>
+    <p class="muted">מעביר הודעות בין וואטסאפ, טלגרם ועוד, לפי חוקים שאתם קובעים.</p>
+    ${err ? `<div class="notice">${esc(err)}</div>` : ''}
+    <button class="btn primary" id="go">כניסה עם Google</button>
+  </div></div>`;
+  $('#go').onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => renderLogin(e.message));
+}
+
+// ---------- מסגרת ----------
+function renderShell() {
+  const u = S.user;
+  $('#app').innerHTML = `<div class="shell">
+    <aside class="side">
+      <div class="brand"><div class="logo">⇄</div><div><b>SWITCHBOARD</b><small>${esc(u.displayName || u.email || '')}</small></div></div>
+      <nav class="nav" id="nav"></nav>
+      <div class="foot">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : ''}<span class="who">${esc(u.email || '')}</span>
+        <button class="btn sm" id="out">יציאה</button></div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <div><h1 id="ttl"></h1><div class="sub" id="tsub"></div></div>
+        <div class="grow"></div>
+        <span class="pill" id="pill"></span>
+        <span class="pill" id="clock"></span>
+      </header>
+      <main id="view"></main>
+    </div>
+  </div>`;
+  $('#out').onclick = () => auth.signOut();
+  tickClock();
+  update();
+}
+function tickClock() {
+  const c = $('#clock'); if (!c) return;
+  const d = new Date();
+  c.innerHTML = `<b>${d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</b> <span class="muted">${d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' })}</span>`;
+}
+function renderNav() {
+  $('#nav').innerHTML = NAV.map(n => `<a href="#${n.id}" class="${S.view === n.id ? 'on' : ''}">
+      <span class="ic">${n.ic}</span><span><div class="t">${n.t}</div><div class="s">${n.s}</div></span></a>`).join('')
+    + `<div class="sep">בקרוב</div>` + SOON.map(([ic, t]) => `<a class="soon"><span class="ic">${ic}</span><span><div class="t">${t}</div></span></a>`).join('');
+}
+function renderTop() {
+  const n = NAV.find(n => n.id === S.view) || NAV[0];
+  $('#ttl').textContent = n.t; $('#tsub').textContent = n.s;
+  const st = agentState();
+  $('#pill').innerHTML = st === 'on' ? '<span class="dot ok"></span>הסוכן פעיל'
+    : st === 'off' ? `<span class="dot bad"></span>הסוכן כבוי ${S.agent && S.agent.lastSeen ? '· ' + ago(S.agent.lastSeen) : ''}`
+    : '<span class="dot"></span>טרם הופעל';
+}
+
+// מצייר מחדש בלי לאבד את מה שמוקלד בשדה חיפוש
+function update() {
+  if (!$('#view')) return;
+  const ae = document.activeElement, id = ae && ae.id, pos = ae && ae.selectionStart;
+  renderNav(); renderTop();
+  const v = VIEWS[S.view] || VIEWS.dash;
+  $('#view').innerHTML = v();
+  if (id) { const el = document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} } }
+}
+
+// ---------- מסכים ----------
+const VIEWS = {};
+
+VIEWS.dash = () => {
+  const name = (S.user.displayName || '').trim();
+  const byDate = Object.fromEntries(S.stats.map(s => [s.date, s]));
+  const td = byDate[dateKey()] || {};
+  const days = [...Array(7)].map((_, i) => dateKey(i - 6));
+  const vals = days.map(d => (byDate[d] && byDate[d].forwarded) || 0);
+  const week = vals.reduce((a, b) => a + b, 0), max = Math.max(1, ...vals);
+  const active = S.rules.filter(r => r.enabled !== false).length;
+  const hello = `<h2 class="hello">שלום${name ? ', <span>' + esc(name) + '</span>' : ''}</h2>`;
+  if (agentState() === 'never' && !week) {
+    return hello + `<p class="lead">הסוכן שלך עוד לא דיווח.</p>
+      <div class="empty"><div class="big">⇄</div><b>אין עדיין נתונים</b>
+      הפעילו את הסוכן במחשב, ותוך פחות מדקה המספרים יופיעו כאן.<br><br>
+      <a class="btn primary" href="#agent">להתקנת הסוכן</a></div>`;
+  }
+  const ruleName = id => (S.rules.find(r => r.id === id) || {}).name || 'חוק שנמחק';
+  const perRule = Object.entries(td.byRule || {}).sort((a, b) => b[1] - a[1]);
+  return hello + `<p class="lead">${active ? `${active} חוקים פעילים` : 'אין עדיין חוקים פעילים. <a href="#rules">הוספת חוק</a>'}</p>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="tile"><div class="n">${td.forwarded || 0}</div><div class="l">הועברו היום</div></div>
+      <div class="tile"><div class="n">${week}</div><div class="l">ב-7 הימים האחרונים</div></div>
+      <div class="tile"><div class="n" style="color:${td.failed ? 'var(--red)' : 'inherit'}">${td.failed || 0}</div><div class="l">נכשלו היום</div></div>
+      <div class="tile"><div class="n">${active}</div><div class="l">חוקים פעילים</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>העברות בשבוע האחרון</h3><div class="bars">
+        ${days.map((d, i) => `<div class="bar"><em>${vals[i] || ''}</em><i style="height:${Math.round(vals[i] / max * 100)}%"></i>
+          <small>${new Date(d + 'T12:00').toLocaleDateString('he-IL', { weekday: 'short' })}</small></div>`).join('')}
+      </div></div>
+      <div class="card"><h3>היום לפי חוק</h3>
+        ${perRule.length ? `<div class="list">${perRule.map(([id, n]) => `<div class="row"><span class="grow ellip">${esc(ruleName(id))}</span><b>${n}</b></div>`).join('')}</div>`
+          : '<p class="muted small">עוד לא עבר כלום היום.</p>'}
+      </div>
+    </div>
+    <div class="card"><h3>העברות אחרונות</h3>
+      ${S.log.length ? `<div class="list">${S.log.map(l => `<div class="row">
+        <span class="tag ${l.ok ? 'ok' : 'bad'}">${l.ok ? '✓' : '✖'}</span>
+        <div class="grow"><div class="small">${typeTag(l.fromType, l.from)} <span class="arrow">←</span> ${typeTag(l.toType, l.to)}
+          <span class="muted">· ${esc(l.ruleName)}</span></div>
+          <div class="muted small ellip">${l.sender ? esc(l.sender) + ': ' : ''}${esc(l.text)}${l.error ? ` <span style="color:var(--red)">(${esc(l.error)})</span>` : ''}</div></div>
+        <span class="muted small">${ago(l.at)}</span></div>`).join('')}</div>`
+        : '<p class="muted small">כשהודעה תעבור לפי אחד החוקים, היא תופיע כאן.</p>'}
+    </div>`;
+};
+
+function waBlock() {
+  const w = (S.agent && S.agent.whatsapp) || {};
+  if (agentState() !== 'on') return '<p class="muted small">הסוכן לא פועל. הפעילו אותו כדי לחבר את וואטסאפ.</p>';
+  if (w.state === 'qr' && w.qr) return `<p>סרקו את הקוד בטלפון: <b>וואטסאפ ← הגדרות ← מכשירים מקושרים ← קישור מכשיר</b></p><div class="qr"><img src="${esc(w.qr)}" alt="QR"></div>`;
+  const M = { starting: ['wait', 'מתחבר... (בפעם הראשונה זה לוקח דקה)'], authenticated: ['wait', 'מאומת, טוען צ\'אטים...'], ready: ['ok', 'מחובר' + (w.me ? ': ' + w.me : '')],
+    disconnected: ['bad', 'התנתק, מתחבר מחדש'], error: ['bad', 'שגיאה'], off: ['', 'כבוי ב-config.json'] };
+  const [c, t] = M[w.state] || ['', 'לא ידוע'];
+  return `<p><span class="dot ${c}" style="display:inline-block"></span> ${esc(t)}${w.error && c === 'bad' ? `<br><span class="muted small">${esc(w.error)}</span>` : ''}</p>`;
+}
+function tgBlock() {
+  const t = (S.agent && S.agent.telegram) || {};
+  if (agentState() !== 'on') return '<p class="muted small">הסוכן לא פועל.</p>';
+  const M = { starting: ['wait', 'מתחבר...'], ready: ['ok', 'מחובר: ' + (t.bot || '')], error: ['bad', 'שגיאה'], off: ['', 'לא הוגדר טוקן ב-config.json'] };
+  const [c, x] = M[t.state] || ['', 'לא ידוע'];
+  return `<p><span class="dot ${c}" style="display:inline-block"></span> ${esc(x)}${t.error && c === 'bad' ? `<br><span class="muted small">${esc(t.error)}</span>` : ''}</p>`;
+}
+
+VIEWS.agent = () => {
+  const st = agentState(), a = S.agent || {};
+  const cfgJson = JSON.stringify({ agentKey: S.user.uid, serviceAccount: 'service-account.json', whatsapp: true, telegramToken: '' }, null, 2);
+  return `<div class="grid g2">
+    <div class="card"><h3>מצב</h3>
+      <p><span class="dot ${st === 'on' ? 'ok' : st === 'off' ? 'bad' : ''}" style="display:inline-block"></span>
+        ${st === 'on' ? 'הסוכן פעיל' : st === 'off' ? 'הסוכן כבוי' : 'הסוכן עוד לא הופעל'}
+        ${a.host ? `<span class="muted small"> · ${esc(a.host)} · גרסה ${esc(a.version || '')} · דיווח ${ago(a.lastSeen)}</span>` : ''}</p>
+      <div class="row" style="align-items:flex-start"><span>💬</span><div class="grow"><b>וואטסאפ</b>${waBlock()}</div></div>
+      <div class="row" style="align-items:flex-start"><span>✈️</span><div class="grow"><b>טלגרם</b>${tgBlock()}</div></div>
+    </div>
+    <div class="card"><h3>המפתח שלך</h3>
+      <p class="muted small">הסוכן מזהה את החשבון שלך לפי המפתח הזה. מדביקים אותו ב-<code>config.json</code>.</p>
+      <div class="keybox"><code>${esc(S.user.uid)}</code><button class="btn sm" onclick="copy('${esc(S.user.uid)}')">העתקה</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>התקנה במחשב (פעם אחת)</h3>
+    <ol class="steps">
+      <li><b>מתקינים Node.js</b><span class="muted small">מ-<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, גרסת LTS. אם המתקין מציע "Tools for native modules", זה לא חובה.</span></li>
+      <li><b>מורידים את הסוכן</b><span class="muted small"><a href="${DOWNLOAD_URL}">הורדת הקבצים (zip)</a>, פותחים את הקובץ, ומעתיקים את התיקייה <code>switchboard/agent</code> למקום קבוע במחשב, למשל <code>C:\\switchboard-agent</code>.</span></li>
+      <li><b>מורידים מפתח שירות מ-Firebase</b><span class="muted small">Firebase Console ← ⚙️ Project settings ← Service accounts ← <b>Generate new private key</b>. שומרים את הקובץ בתיקיית הסוכן בשם <code>service-account.json</code>. זה מפתח סודי: לא שולחים ולא מעלים אותו לשום מקום.</span></li>
+      <li><b>יוצרים את <code>config.json</code></b><span class="muted small">בתיקיית הסוכן, עם התוכן הזה (המפתח שלך כבר בפנים). אם יש בוט טלגרם, מדביקים את הטוקן שלו ב-<code>telegramToken</code>.</span>
+        <pre>${esc(cfgJson)}</pre><button class="btn sm" style="margin-top:6px" onclick="copy(${esc(JSON.stringify(cfgJson))})">העתקה</button></li>
+      <li><b>מפעילים</b><span class="muted small">ב-Windows: לחיצה כפולה על <code>start.bat</code>. בפעם הראשונה הוא מתקין רכיבים, וזה לוקח כמה דקות. במחשב אחר: <code>npm install</code> ואז <code>npm start</code>.</span></li>
+      <li><b>סורקים QR</b><span class="muted small">הקוד יופיע כאן ובחלון הסוכן. אחרי הסריקה הסוכן זוכר את החיבור, וההפעלות הבאות לא צריכות סריקה.</span></li>
+    </ol>
+    <div class="notice small" style="margin:6px 0 0">הסוכן מעביר הודעות רק כשהמחשב דולק והחלון פתוח.
+      החיבור לוואטסאפ הוא דרך "מכשיר מקושר" ולא דרך הממשק הרשמי של וואטסאפ לעסקים, כך שיש סיכון שוואטסאפ תחסום את המספר. מומלץ לא להשתמש במספר הראשי.</div>
+  </div>`;
+};
+
+VIEWS.rules = () => {
+  const list = S.rules.slice().sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+  const chatLabel = (side) => side.chatId === '*' ? 'כל הצ\'אטים' : (side.chatName || side.chatId);
+  return `<div class="toolbar"><div class="grow muted">כל הודעה שמתאימה לחוק נשלחת ליעד שלו.</div>
+      <button class="btn primary" onclick="editRule()">+ חוק חדש</button></div>
+    ${list.length ? list.map(r => `<div class="rule ${r.enabled === false ? 'off' : ''}">
+      <label class="switch" title="פעיל"><input type="checkbox" ${r.enabled !== false ? 'checked' : ''} onchange="toggleRule('${r.id}',this.checked)"><span></span></label>
+      <div class="grow" style="min-width:0"><b>${esc(r.name || 'ללא שם')}</b>
+        <div class="flow">${typeTag(r.from.type, chatLabel(r.from))} <span class="arrow">←</span> ${typeTag(r.to.type, chatLabel(r.to))}
+          ${r.contains ? `<span class="tag">🔎 ${esc(r.contains)}</span>` : ''}</div></div>
+      <button class="btn sm" onclick="editRule('${r.id}')">עריכה</button>
+      <button class="btn sm danger" onclick="delRule('${r.id}')">מחיקה</button>
+    </div>`).join('')
+    : `<div class="empty"><div class="big">🔀</div><b>אין עדיין חוקים</b>
+        חוק אומר לסוכן: "הודעה שמגיעה לכאן תעבור לשם". למשל: כל הודעה בקבוצת הוואטסאפ של הבניין תעבור לקבוצת טלגרם.<br><br>
+        <button class="btn primary" onclick="editRule()">+ חוק ראשון</button></div>`}
+    ${S.chats.length ? '' : '<p class="muted small">רשימות הצ\'אטים מתמלאות אחרי שהסוכן מתחבר. עד אז אפשר להקליד מזהה צ\'אט ידנית.</p>'}`;
+};
+
+function chatsView(type) {
+  const q = S.q.trim().toLowerCase();
+  const list = S.chats.filter(c => c.type === type && (!q || String(c.name).toLowerCase().includes(q)));
+  const groups = list.filter(c => c.isGroup), people = list.filter(c => !c.isGroup);
+  const section = (title, arr) => `<div class="card"><h3>${title} <span class="muted small">(${arr.length})</span></h3>
+    ${arr.length ? `<div class="list">${arr.slice(0, 200).map(c => `<div class="row"><div class="grow ellip">${esc(c.name)}<div class="muted small mono ellip">${esc(c.chatId)}</div></div>
+      <span class="muted small">${ago(c.lastAt)}</span>
+      <button class="btn sm" onclick="editRule(null,{type:'${type}',chatId:${esc(JSON.stringify(c.chatId))},chatName:${esc(JSON.stringify(c.name))}})">חוק מכאן</button></div>`).join('')}</div>`
+      : '<p class="muted small">אין.</p>'}</div>`;
+  return `<input id="q" placeholder="חיפוש לפי שם..." value="${esc(S.q)}" oninput="S.q=this.value;update()" style="margin-bottom:16px">
+    <div class="grid g2">${section(type === 'telegram' ? 'קבוצות וערוצים' : 'קבוצות', groups)}${section(type === 'telegram' ? 'שיחות פרטיות' : 'אנשי קשר', people)}</div>`;
+}
+
+VIEWS.whatsapp = () => `<div class="card"><h3>חיבור</h3>${waBlock()}</div>${chatsView('whatsapp')}`;
+
+VIEWS.telegram = () => `<div class="card"><h3>חיבור</h3>${tgBlock()}</div>
+  <div class="card"><h3>הקמת בוט (פעם אחת)</h3><ol class="steps">
+    <li><b>יוצרים בוט</b><span class="muted small">בטלגרם פותחים שיחה עם <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, שולחים <code>/newbot</code> ובוחרים שם. מקבלים טוקן.</span></li>
+    <li><b>מדביקים את הטוקן</b><span class="muted small">ב-<code>config.json</code> של הסוכן, בשדה <code>telegramToken</code>, ומפעילים את הסוכן מחדש.</span></li>
+    <li><b>מוסיפים את הבוט לקבוצות</b><span class="muted small">כדי שהבוט יראה את כל ההודעות בקבוצה: אצל BotFather שולחים <code>/setprivacy</code> ← בוחרים את הבוט ← <b>Disable</b>, או הופכים אותו למנהל בקבוצה. בערוץ הבוט חייב להיות מנהל.</span></li>
+    <li><b>שולחים הודעה</b><span class="muted small">קבוצה או שיחה מופיעה ברשימה כאן אחרי שהבוט צורף אליה או קיבל בה הודעה.</span></li>
+  </ol></div>${chatsView('telegram')}`;
+
+// ---------- עריכת חוק ----------
+function chatOptions(type, sel, allowAll) {
+  const list = S.chats.filter(c => c.type === type).sort((a, b) => (b.isGroup - a.isGroup) || String(a.name).localeCompare(b.name, 'he'));
+  const has = sel && sel !== '*' && list.some(c => c.chatId === sel);
+  return (allowAll ? `<option value="*" ${sel === '*' ? 'selected' : ''}>כל הצ'אטים</option>` : `<option value="">בחרו...</option>`)
+    + list.map(c => `<option value="${esc(c.chatId)}" ${c.chatId === sel ? 'selected' : ''}>${c.isGroup ? '👥 ' : ''}${esc(c.name)}</option>`).join('')
+    + (sel && sel !== '*' && !has ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : '')
+    + `<option value="__manual">הקלדה ידנית של מזהה...</option>`;
+}
+function sideBox(key, title, side, allowAll) {
+  return `<fieldset class="box"><legend>${title}</legend><div class="two">
+    <select id="${key}T">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${side.type === k ? 'selected' : ''}>${t.ic} ${t.name}</option>`).join('')}</select>
+    <select id="${key}C">${chatOptions(side.type, side.chatId, allowAll)}</select></div>
+    <input id="${key}M" placeholder="מזהה צ'אט, למשל 972501234567@c.us או -1001234567890" style="margin-top:8px;display:none" class="mono"></fieldset>`;
+}
+window.editRule = (id, presetFrom) => {
+  const r = id ? S.rules.find(x => x.id === id) : null;
+  const from = r ? r.from : (presetFrom || { type: 'whatsapp', chatId: '*' });
+  const to = r ? r.to : { type: 'telegram', chatId: '' };
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog" id="rf"><h3>${r ? 'עריכת חוק' : 'חוק חדש'}</h3>
+    <div class="field"><label>שם</label><input id="rN" value="${esc(r ? r.name : '')}" placeholder="למשל: ועד הבית לטלגרם" required></div>
+    ${sideBox('rF', 'מאיפה', from, true)}
+    ${sideBox('rT', 'לאן', to, false)}
+    <div class="field"><label>רק הודעות שמכילות (לא חובה, מפרידים בפסיק)</label><input id="rK" value="${esc(r ? r.contains || '' : '')}" placeholder="למשל: דחוף, ישיבה"></div>
+    <label class="check"><input type="checkbox" id="rH" ${!r || r.header !== false ? 'checked' : ''}> להוסיף בראש ההודעה מאיפה היא הגיעה ומי שלח</label>
+    <label class="check"><input type="checkbox" id="rE" ${!r || r.enabled !== false ? 'checked' : ''}> פעיל</label>
+    <div class="actions"><button class="btn primary" value="save">שמירה</button><button class="btn" value="cancel" formnovalidate>ביטול</button></div>
+  </form>`;
+  for (const [k, allowAll] of [['rF', true], ['rT', false]]) {
+    const T = $('#' + k + 'T'), C = $('#' + k + 'C'), M = $('#' + k + 'M');
+    T.onchange = () => { C.innerHTML = chatOptions(T.value, allowAll ? '*' : '', allowAll); M.style.display = 'none'; };
+    C.onchange = () => { M.style.display = C.value === '__manual' ? 'block' : 'none'; if (C.value === '__manual') M.focus(); };
+  }
+  $('#rf').onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value === 'cancel') return;
+    ev.preventDefault();
+    const side = (k) => {
+      const type = $('#' + k + 'T').value; let chatId = $('#' + k + 'C').value;
+      if (chatId === '__manual') chatId = $('#' + k + 'M').value.trim();
+      const c = S.chats.find(c => c.type === type && c.chatId === chatId);
+      return { type, chatId, chatName: chatId === '*' ? '' : (c ? c.name : chatId) };
+    };
+    const data = { name: $('#rN').value.trim(), from: side('rF'), to: side('rT'), contains: $('#rK').value.trim(),
+      header: $('#rH').checked, enabled: $('#rE').checked, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+    if (!data.from.chatId) return toast('בחרו מאיפה');
+    if (!data.to.chatId) return toast('בחרו לאן');
+    if (data.from.type === data.to.type && data.from.chatId === data.to.chatId) return toast('המקור והיעד זהים');
+    const col = db.collection('users').doc(S.user.uid).collection('rules');
+    try {
+      if (r) await col.doc(r.id).set(data, { merge: true });
+      else await col.add({ ...data, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      dlg.close(); toast('נשמר');
+      if (S.view !== 'rules') location.hash = 'rules';
+    } catch (e) { toast('שגיאה: ' + e.message); }
+  };
+  dlg.showModal();
+};
+window.toggleRule = (id, on) => db.collection('users').doc(S.user.uid).collection('rules').doc(id).update({ enabled: on }).catch(e => toast(e.message));
+window.delRule = id => {
+  const r = S.rules.find(x => x.id === id);
+  if (confirm(`למחוק את החוק "${r ? r.name : ''}"?`)) db.collection('users').doc(S.user.uid).collection('rules').doc(id).delete().catch(e => toast(e.message));
+};
+
+// ---------- נתונים ----------
+function listen(uid) {
+  const ref = db.collection('users').doc(uid);
+  const onErr = e => { console.error(e); toast('שגיאה בקריאת נתונים: ' + e.code); };
+  S.unsub.push(
+    ref.collection('meta').doc('agent').onSnapshot(d => { S.agent = d.exists ? d.data() : null; update(); }, onErr),
+    ref.collection('rules').onSnapshot(s => { S.rules = s.docs.map(d => ({ id: d.id, ...d.data() })); update(); }, onErr),
+    ref.collection('chats').orderBy('lastAt', 'desc').limit(800).onSnapshot(s => { S.chats = s.docs.map(d => d.data()); update(); }, onErr),
+    ref.collection('stats').where('date', '>=', dateKey(-13)).onSnapshot(s => { S.stats = s.docs.map(d => d.data()); update(); }, onErr),
+    ref.collection('log').orderBy('at', 'desc').limit(30).onSnapshot(s => { S.log = s.docs.map(d => d.data()); update(); }, onErr)
+  );
+}
+
+function route() {
+  const v = location.hash.slice(1);
+  S.view = NAV.some(n => n.id === v) ? v : 'dash';
+  S.q = '';
+  update();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+setInterval(() => { if ($('#view')) { tickClock(); renderTop(); } }, 20e3);
+
+if (!CFG) renderSetup();
+else {
+  firebase.initializeApp(CFG);
+  auth = firebase.auth(); db = firebase.firestore();
+  auth.onAuthStateChanged(u => {
+    S.unsub.forEach(f => f()); S.unsub = [];
+    Object.assign(S, { user: u, agent: null, rules: [], chats: [], stats: [], log: [] });
+    if (!u) return renderLogin();
+    db.collection('users').doc(u.uid).set({ name: u.displayName || '', email: u.email || '',
+      lastLogin: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }).catch(e => console.error(e));
+    S.view = NAV.some(n => n.id === location.hash.slice(1)) ? location.hash.slice(1) : 'dash';
+    renderShell();
+    listen(u.uid);
+  });
+}
+</script>
+</body>
+</html>

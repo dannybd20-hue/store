@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    // כל משתמש רואה רק את המידע שלו.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+      // חוקי ההעברה: המשתמש עורך אותם באתר.
+      match /rules/{id} {
+        allow read, write: if isOwner(uid);
+      }
+      // מצב הסוכן, צ'אטים, מונים ויומן: הסוכן כותב (דרך מפתח השירות), המשתמש רק קורא.
+      match /{col}/{id} {
+        allow read: if isOwner(uid);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "agentKey": "<המפתח מלשונית הסוכן שלי באתר>",
+  "serviceAccount": "service-account.json",
+  "whatsapp": true,
+  "telegramToken": ""
+}

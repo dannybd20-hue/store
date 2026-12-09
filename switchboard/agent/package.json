@@ -1,0 +1,19 @@
+{
+  "name": "switchboard-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "הסוכן של Switchboard: מעביר הודעות בין וואטסאפ לטלגרם לפי החוקים שבאתר",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.34.8"
+  }
+}
