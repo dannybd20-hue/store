@@ -198,7 +198,7 @@ function startWhatsApp() {
 
   wa = new Client({
     authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '.wwebjs_auth') }),
-    puppeteer: { headless: true, executablePath: findBrowser(), args: ['--no-sandbox', '--disable-setuid-sandbox'] }
+    puppeteer: { headless: true, executablePath: findBrowser(), protocolTimeout: 600000, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
   });
 
   wa.on('qr', async qr => {
@@ -217,13 +217,7 @@ function startWhatsApp() {
     const meName = `${me.pushname || ''}${me.wid ? ' (+' + me.wid.user + ')' : ''}`.trim();
     log('וואטסאפ מחובר:', meName);
     setAgent({ whatsapp: { state: 'ready', qr: null, error: null, me: meName } });
-    try {
-      const chats = await wa.getChats();
-      await rememberChatsBulk('whatsapp', chats.slice(0, 300).map(c => ({
-        chatId: c.id._serialized, name: c.name || c.id.user, isGroup: c.isGroup, ts: c.timestamp ? c.timestamp * 1000 : 0
-      })));
-      log(`נשלחו לאתר ${Math.min(chats.length, 300)} צ'אטים של וואטסאפ`);
-    } catch (e) { log('לא הצלחתי לקרוא את רשימת הצ\'אטים:', e.message); }
+    loadWaChats();
   });
   wa.on('disconnected', async reason => {
     waReady = false;
@@ -244,9 +238,48 @@ function startWhatsApp() {
   });
 }
 
+const withTimeout = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), sleep(ms).then(() => fallback)]);
+const waNames = new Map(); // chatId -> שם
+
+// רשימת הצ'אטים לאתר. קוראים רק מזהה, שם וזמן, כי getChats() המלא נתקע בחשבונות גדולים.
+// בפעם הראשונה אחרי קישור, וואטסאפ עוד מסנכרן, אז מנסים שוב כמה פעמים.
+let loadingChats = false;
+async function loadWaChats() {
+  if (loadingChats) return;
+  loadingChats = true;
+  try {
+    for (const waitMin of [0, 1, 3, 10]) {
+      if (waitMin) { log(`אנסה לטעון שוב את רשימת הצ'אטים בעוד ${waitMin} דק'`); await sleep(waitMin * 60e3); }
+      if (!waReady) return;
+      try {
+        const list = await wa.pupPage.evaluate(() => (window.require ? window.require('WAWebCollections').Chat : window.Store.Chat).getModelsArray().map(c => ({
+          chatId: c.id._serialized,
+          name: c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname)) || c.id.user,
+          isGroup: c.id.server === 'g.us',
+          ts: (c.t || 0) * 1000
+        })));
+        const chats = list.filter(c => !c.chatId.endsWith('@broadcast')).sort((a, b) => b.ts - a.ts).slice(0, 300);
+        chats.forEach(c => waNames.set(c.chatId, c.name));
+        if (!chats.length) throw new Error('וואטסאפ עוד לא סיים לסנכרן');
+        await rememberChatsBulk('whatsapp', chats);
+        log(`נשלחו לאתר ${chats.length} צ'אטים של וואטסאפ`);
+        return;
+      } catch (e) { log('לא הצלחתי לקרוא את רשימת הצ\'אטים:', e.message); }
+    }
+  } finally { loadingChats = false; }
+}
+
 async function onWaMessage(msg) {
   if (msg.isStatus || msg.from === 'status@broadcast' || WA_SKIP.has(msg.type)) return;
-  const chat = await msg.getChat();
+  const chatId = msg.fromMe ? msg.to : msg.from;
+  if (!chatId || chatId.endsWith('@broadcast')) return;
+  const isGroup = chatId.endsWith('@g.us');
+  let chatName = waNames.get(chatId);
+  if (!chatName) {
+    const chat = await withTimeout(msg.getChat(), 8000, null);
+    chatName = (chat && chat.name) || chatId.split('@')[0];
+    waNames.set(chatId, chatName);
+  }
   let text = msg.body || '';
   if (msg.hasMedia || WA_MEDIA[msg.type]) {
     const label = WA_MEDIA[msg.type] || 'קובץ';
@@ -255,13 +288,15 @@ async function onWaMessage(msg) {
   if (!text.trim()) return;
   let sender = '';
   if (msg.fromMe) sender = 'אני';
-  else if (chat.isGroup) {
-    try { const c = await msg.getContact(); sender = c.pushname || c.name || c.number || ''; } catch {}
+  else if (isGroup) {
+    sender = (msg._data && msg._data.notifyName) || '';
+    if (!sender) {
+      const c = await withTimeout(msg.getContact(), 5000, null);
+      sender = c ? (c.pushname || c.name || c.number || '') : '';
+    }
   }
-  await handleIncoming({
-    source: 'whatsapp', chatId: chat.id._serialized, chatName: chat.name || chat.id.user,
-    sender, text, isGroup: chat.isGroup
-  });
+  log('← הודעה ב-' + chatName);
+  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, isGroup });
 }
 
 // ---------- טלגרם ----------
