@@ -24,7 +24,7 @@ if (!fs.existsSync(CONFIG_PATH)) {
   fail('לא נמצא config.json. העתיקו את config.example.json ל-config.json ומלאו את הפרטים (ההסבר באתר, בלשונית "הסוכן שלי").');
 }
 let cfg;
-try { cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch (e) { fail('config.json לא תקין: ' + e.message); }
+try { cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { fail('config.json לא תקין: ' + e.message); }
 if (!cfg.agentKey || /^</.test(cfg.agentKey)) fail('חסר agentKey ב-config.json. מעתיקים אותו מהאתר, בלשונית "הסוכן שלי".');
 const saPath = path.resolve(__dirname, cfg.serviceAccount || 'service-account.json');
 if (!fs.existsSync(saPath)) fail('לא נמצא קובץ המפתח של Firebase: ' + saPath);
@@ -34,7 +34,7 @@ const tgToken = String(cfg.telegramToken || '').trim();
 // ---------- Firebase ----------
 const admin = require('firebase-admin');
 let serviceAccount;
-try { serviceAccount = JSON.parse(fs.readFileSync(saPath, 'utf8')); } catch (e) { fail('קובץ המפתח של Firebase לא תקין: ' + e.message); }
+try { serviceAccount = JSON.parse(fs.readFileSync(saPath, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { fail('קובץ המפתח של Firebase לא תקין: ' + e.message); }
 try { admin.initializeApp({ credential: admin.credential.cert(serviceAccount) }); } catch (e) { fail('קובץ המפתח של Firebase לא תקין: ' + e.message); }
 const db = admin.firestore();
 const FV = admin.firestore.FieldValue;
@@ -174,6 +174,23 @@ let wa = null, waReady = false;
 const WA_MEDIA = { image: 'תמונה', video: 'סרטון', audio: 'הקלטה', ptt: 'הודעה קולית', document: 'קובץ', sticker: 'מדבקה', location: 'מיקום', vcard: 'איש קשר' };
 const WA_SKIP = new Set(['e2e_notification', 'notification_template', 'gp2', 'call_log', 'protocol', 'revoked', 'ciphertext']);
 
+// הדפדפן שוואטסאפ ווב רץ בו: הכרום של puppeteer אם הותקן, אחרת Chrome או Edge שכבר במחשב.
+function findBrowser() {
+  if (cfg.browserPath) return cfg.browserPath;
+  try {
+    const p = require('puppeteer').executablePath();
+    if (p && fs.existsSync(p)) return undefined; // puppeteer ימצא אותו לבד
+  } catch {}
+  const pf = [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env['LOCALAPPDATA']].filter(Boolean);
+  const candidates = [
+    ...pf.map(d => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+    ...pf.map(d => path.join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'
+  ];
+  return candidates.find(p => fs.existsSync(p));
+}
+
 function startWhatsApp() {
   const { Client, LocalAuth } = require('whatsapp-web.js');
   const qrcodeTerminal = require('qrcode-terminal');
@@ -181,7 +198,7 @@ function startWhatsApp() {
 
   wa = new Client({
     authStrategy: new LocalAuth({ dataPath: path.join(__dirname, '.wwebjs_auth') }),
-    puppeteer: { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] }
+    puppeteer: { headless: true, executablePath: findBrowser(), args: ['--no-sandbox', '--disable-setuid-sandbox'] }
   });
 
   wa.on('qr', async qr => {
