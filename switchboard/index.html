@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Switchboard</title>
-<meta name="theme-color" content="#0e1a24">
+<meta name="theme-color" content="#110d2b">
 <script src="config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -147,6 +147,54 @@ dialog h3{margin:0 0 16px}
   .g2{grid-template-columns:1fr}
   #clock{display:none}
 }
+
+/* ===== עיצוב צבעוני ומודרני ===== */
+:root{
+  --bg:#110d2b;--bg2:rgba(255,255,255,.06);--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.1);--line:rgba(255,255,255,.13);
+  --text:#f4f2ff;--muted:#b3acd6;--gold:#b69cff;--gold2:#9d7dff;
+  --grad:linear-gradient(135deg,#7c5cff 0%,#3ea8ff 55%,#2fe0c8 100%);
+  --grad2:linear-gradient(135deg,#ff5ca8,#7c5cff);
+  --green:#3ff0a8;--red:#ff6b8b;--blue:#7cc4ff;--r:22px;
+}
+body{background:
+  radial-gradient(700px 500px at 90% 0%,rgba(124,92,255,.55),transparent 60%),
+  radial-gradient(600px 500px at 0% 30%,rgba(255,92,168,.32),transparent 60%),
+  radial-gradient(800px 600px at 60% 110%,rgba(62,168,255,.38),transparent 60%),
+  #110d2b;background-attachment:fixed}
+.card,.tile,.rule,.empty,dialog,.side,.top{backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.card,.tile,.rule{box-shadow:0 10px 30px rgba(10,5,40,.35)}
+.side{background:rgba(20,14,55,.55);border-color:var(--line)}
+.top{background:rgba(20,14,55,.35);border-color:var(--line)}
+.logo{background:var(--grad);color:#fff;box-shadow:0 6px 20px rgba(124,92,255,.5)}
+.brand b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.nav a{border-radius:16px}
+.nav a.on{background:linear-gradient(90deg,rgba(124,92,255,.15),rgba(62,168,255,.3));border-color:rgba(182,156,255,.45)}
+.nav a.on .t{color:#fff}
+.btn{border-radius:999px;background:var(--panel2)}
+.btn:hover{border-color:var(--gold);background:rgba(255,255,255,.16)}
+.btn.primary{background:var(--grad);border:0;color:#fff;box-shadow:0 6px 18px rgba(62,168,255,.35)}
+.btn.primary:hover{background:var(--grad);filter:brightness(1.1)}
+input,select{border-radius:14px}
+select option{background:#1d1745;color:var(--text)}
+input:focus,select:focus{outline-color:#7c5cff}
+h2.hello span{background:var(--grad2);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tile{position:relative;overflow:hidden}
+.tile::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
+.tile:nth-child(2)::before{background:var(--grad2)}
+.tile:nth-child(3)::before{background:linear-gradient(135deg,#ff9a5c,#ff5ca8)}
+.tile:nth-child(4)::before{background:linear-gradient(135deg,#2fe0c8,#3ff0a8)}
+.tile .n{font-size:34px}
+.bar i{background:var(--grad);border-radius:10px 10px 4px 4px}
+.arrow{color:#7cc4ff}
+.steps li::before{background:var(--grad);color:#fff;border:0}
+.notice{background:rgba(255,92,168,.1);border-color:rgba(255,92,168,.4)}
+.empty .big{background:var(--grad);border:0;color:#fff}
+.switch input:checked+span{background:var(--grad)}
+pre,.keybox code{background:rgba(0,0,0,.3)}
+dialog{background:rgba(30,22,75,.92)}
+.toast{background:rgba(30,22,75,.95);border-color:#7c5cff}
+.pill{background:var(--panel)}
+input[type=checkbox]{accent-color:#7c5cff}
 </style>
 </head>
 <body>
