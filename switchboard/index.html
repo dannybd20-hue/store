@@ -6,6 +6,7 @@
 <title>Switchboard</title>
 <meta name="theme-color" content="#110d2b">
 <script src="config.js"></script>
+<script src="agent/card.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -22,8 +23,8 @@ body{background:radial-gradient(1200px 600px at 80% -10%,#1b3147 0%,transparent 
   color:var(--text);font-family:"Segoe UI",Rubik,Heebo,Arial,sans-serif;font-size:15px;line-height:1.5}
 a{color:var(--blue)}
 button{font:inherit;cursor:pointer}
-input,select{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
-input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:-1px}
 code,.mono{font-family:Consolas,"Courier New",monospace;direction:ltr;unicode-bidi:isolate}
 .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:8px 14px;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--gold)}
@@ -174,7 +175,12 @@ body{background:
 .btn:hover{border-color:var(--gold);background:rgba(255,255,255,.16)}
 .btn.primary{background:var(--grad);border:0;color:#fff;box-shadow:0 6px 18px rgba(62,168,255,.35)}
 .btn.primary:hover{background:var(--grad);filter:brightness(1.1)}
-input,select{border-radius:14px}
+input,select,textarea{border-radius:14px}
+textarea{resize:vertical;min-height:90px;line-height:1.5}
+.days{display:flex;gap:6px;flex-wrap:wrap}.days label{display:flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}.days input{width:auto}
+.preview{width:270px;height:270px;border-radius:18px;overflow:hidden;margin:0 auto 14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.preview iframe{width:1080px;height:1080px;border:0;transform:scale(.25);transform-origin:top right}
+.sub2{color:var(--muted);font-size:13px;margin-top:3px}
 select option{background:#1d1745;color:var(--text)}
 input:focus,select:focus{outline-color:#7c5cff}
 h2.hello span{background:var(--grad2);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -205,20 +211,30 @@ input[type=checkbox]{accent-color:#7c5cff}
 <script>
 'use strict';
 const CFG = window.FIREBASE_CONFIG;
+const AGENT_VERSION = '0.2.0';
+const RAW = 'https://raw.githubusercontent.com/dannybd20-hue/store/main/switchboard/agent/';
 const DOWNLOAD_URL = 'https://github.com/dannybd20-hue/store/archive/refs/heads/main.zip';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey = (offsetDays = 0) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return d.toLocaleDateString('sv-SE'); };
 const TYPES = { whatsapp: { name: 'וואטסאפ', cls: 'wa', ic: '💬' }, telegram: { name: 'טלגרם', cls: 'tg', ic: '✈️' } };
+// תגיות ביומן: גם מקורות שאינם צ'אטים
+const TAGS = { ...TYPES, scheduled: { name: 'מתוזמנת', cls: '', ic: '⏰' }, greeting: { name: 'ברכה', cls: '', ic: '🎁' }, rss: { name: 'מקור', cls: '', ic: '📰' } };
+const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const kindOf = r => r.kind || 'forward';
 
 const NAV = [
   { id: 'dash', ic: '📈', t: 'לוח מצב', s: 'כמה עבר ולאן' },
   { id: 'agent', ic: '🖥️', t: 'הסוכן שלי', s: 'מפתח, התקנה ומצב' },
   { id: 'rules', ic: '🔀', t: 'חוקי העברה', s: 'מה עובר לאן' },
   { id: 'whatsapp', ic: '💬', t: 'וואטסאפ', s: 'חיבור, קבוצות ואנשי קשר' },
+  { id: 'scheduled', ic: '⏰', t: 'מתוזמנות', s: 'נשלחות מעצמן בשעה קבועה' },
+  { id: 'greetings', ic: '🎁', t: 'ברכות מעוצבות', s: 'תמונה אישית לכל אחד, בתאריך שלו' },
+  { id: 'sources', ic: '📰', t: 'מקורות מהאינטרנט', s: 'פיד RSS שמתעדכן' },
+  { id: 'whatsapp', ic: '💬', t: 'וואטסאפ', s: 'חיבור, קבוצות ואנשי קשר' },
   { id: 'telegram', ic: '✈️', t: 'טלגרם', s: 'בוט, קבוצות וערוצים' }
 ];
-const SOON = [['⏰', 'מתוזמנות'], ['🎁', 'ברכות מעוצבות'], ['✉️', 'אימייל'], ['📊', 'גיליונות'], ['📅', 'יומן Google'], ['🔗', 'Webhook'], ['📰', 'מקורות מהאינטרנט']];
+const SOON = [['✉️', 'אימייל'], ['📊', 'גיליונות'], ['📅', 'יומן Google'], ['🔗', 'Webhook']];
 
 const S = { user: null, view: 'dash', agent: null, rules: [], chats: [], stats: [], log: [], unsub: [], q: '' };
 let db, auth;
@@ -244,7 +260,7 @@ function agentState() {
   if (!a) return 'never';
   return a.online && Date.now() - ms(a.lastSeen) < 90e3 ? 'on' : 'off';
 }
-const typeTag = (type, text) => { const T = TYPES[type] || { name: type, cls: '', ic: '•' }; return `<span class="tag ${T.cls}">${T.ic} ${esc(text ?? T.name)}</span>`; };
+const typeTag = (type, text) => { const T = TAGS[type] || { name: type, cls: '', ic: '•' }; return `<span class="tag ${T.cls}">${T.ic} ${esc(text ?? T.name)}</span>`; };
 
 // ---------- כניסה ----------
 function renderSetup() {
@@ -327,7 +343,7 @@ VIEWS.dash = () => {
   const days = [...Array(7)].map((_, i) => dateKey(i - 6));
   const vals = days.map(d => (byDate[d] && byDate[d].forwarded) || 0);
   const week = vals.reduce((a, b) => a + b, 0), max = Math.max(1, ...vals);
-  const active = S.rules.filter(r => r.enabled !== false).length;
+  const active = S.rules.filter(r => kindOf(r) === 'forward' && r.enabled !== false).length;
   const hello = `<h2 class="hello">שלום${name ? ', <span>' + esc(name) + '</span>' : ''}</h2>`;
   if (agentState() === 'never' && !week) {
     return hello + `<p class="lead">הסוכן שלך עוד לא דיווח.</p>
@@ -398,6 +414,7 @@ VIEWS.agent = () => {
       <div class="keybox"><code>${esc(S.user.uid)}</code><button class="btn sm" onclick="copy('${esc(S.user.uid)}')">העתקה</button></div>
     </div>
   </div>
+  ${agentOld() ? updateBlock() : ''}
   <div class="card"><h3>התקנה במחשב (פעם אחת)</h3>
     <ol class="steps">
       <li><b>מתקינים Node.js</b><span class="muted small">מ-<a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a>, גרסת LTS. אם המתקין מציע "Tools for native modules", זה לא חובה.</span></li>
@@ -414,7 +431,7 @@ VIEWS.agent = () => {
 };
 
 VIEWS.rules = () => {
-  const list = S.rules.slice().sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+  const list = S.rules.filter(r => kindOf(r) === 'forward').sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
   const chatLabel = (side) => side.chatId === '*' ? 'כל הצ\'אטים' : (side.chatName || side.chatId);
   return `<div class="toolbar"><div class="grow muted">כל הודעה שמתאימה לחוק נשלחת ליעד שלו.</div>
       <button class="btn primary" onclick="editRule()">+ חוק חדש</button></div>
@@ -455,6 +472,203 @@ VIEWS.telegram = () => `<div class="card"><h3>חיבור</h3>${tgBlock()}</div>
     <li><b>שולחים הודעה</b><span class="muted small">קבוצה או שיחה מופיעה ברשימה כאן אחרי שהבוט צורף אליה או קיבל בה הודעה.</span></li>
   </ol></div>${chatsView('telegram')}`;
 
+// ---------- מתוזמנות, ברכות ומקורות ----------
+// נשמרים באותו אוסף של החוקים (rules) עם שדה kind, והסוכן מטפל בהם.
+const destLabel = to => to && to.chatId ? typeTag(to.type, to.chatName || to.chatId) : '<span class="tag bad">אין יעד</span>';
+function lastInfo(r, verb) {
+  if (r.lastError) return `<span style="color:var(--red)">${esc(r.lastError)}</span>`;
+  return r.lastSentAt ? `${verb} ${ago(r.lastSentAt)}` : '';
+}
+function itemCard(r, title, line, sub, kindName) {
+  return `<div class="rule ${r.enabled === false ? 'off' : ''}">
+    <label class="switch" title="פעיל"><input type="checkbox" ${r.enabled !== false ? 'checked' : ''} onchange="toggleRule('${r.id}',this.checked)"><span></span></label>
+    <div class="grow" style="min-width:0"><b>${title}</b><div class="flow">${line}</div>${sub ? `<div class="sub2">${sub}</div>` : ''}</div>
+    <button class="btn sm" onclick="sendNow('${r.id}')" title="שליחה לבדיקה עכשיו">▶ עכשיו</button>
+    <button class="btn sm" onclick="edit${kindName}('${r.id}')">עריכה</button>
+    <button class="btn sm danger" onclick="delRule('${r.id}')">מחיקה</button>
+  </div>`;
+}
+const byKind = k => S.rules.filter(r => kindOf(r) === k).sort((a, b) => ms(a.createdAt) - ms(b.createdAt));
+const agentOld = () => S.agent && S.agent.version && S.agent.version.localeCompare(AGENT_VERSION, undefined, { numeric: true }) < 0;
+const agentNote = () => agentState() !== 'on' ? '<div class="notice small">הסוכן לא פועל כרגע. ההגדרות נשמרות, ויישלחו כשהסוכן יפעל.</div>'
+  : agentOld() ? `<div class="notice small">הסוכן במחשב בגרסה ישנה (${esc(S.agent.version)}) ולא מכיר את המסך הזה. <a href="#agent">להוראות העדכון</a></div>` : '';
+function updateBlock() {
+  const cmd = `cd C:\\switchboard-agent\nforeach ($f in 'index.js','card.js','package.json') { Invoke-WebRequest ${RAW}$f -OutFile $f }\n.\\start.bat`;
+  return `<div class="card"><h3>${agentOld() ? '⚠️ יש גרסה חדשה לסוכן' : 'עדכון הסוכן'}</h3>
+    <p class="muted small">גרסה אחרונה: ${AGENT_VERSION}${S.agent && S.agent.version ? ` · במחשב שלכם: ${esc(S.agent.version)}` : ''}.
+    לעדכון: עוצרים את הסוכן (Ctrl+C בחלון שלו), ומריצים ב-PowerShell. אין צורך לסרוק QR שוב.</p>
+    <pre>${esc(cmd)}</pre><button class="btn sm" style="margin-top:6px" onclick="copy(${esc(JSON.stringify(cmd))})">העתקה</button></div>`;
+}
+
+function whenText(r) {
+  if (r.mode === 'once') return `ב-${new Date(r.date + 'T12:00').toLocaleDateString('he-IL')} בשעה ${r.at}`;
+  if (r.mode === 'weekly') return `כל יום ${(r.days || []).slice().sort().map(d => DAYS[d]).join(', ')} בשעה ${r.at}`;
+  if (r.mode === 'monthly') return `כל ${r.dom} בחודש בשעה ${r.at}`;
+  return `כל יום בשעה ${r.at}`;
+}
+VIEWS.scheduled = () => {
+  const list = byKind('scheduled');
+  return agentNote() + `<div class="toolbar"><div class="grow muted">הודעה שנשלחת מעצמה: פעם אחת, כל יום, כל שבוע או כל חודש.</div>
+      <button class="btn primary" onclick="editScheduled()">+ הודעה מתוזמנת</button></div>
+    ${list.length ? list.map(r => itemCard(r, esc(r.name || 'ללא שם'), `<span class="tag">⏰ ${esc(whenText(r))}</span> <span class="arrow">←</span> ${destLabel(r.to)}`,
+        `<span class="ellip" style="display:block">${esc(r.text || '')}</span>${lastInfo(r, 'נשלחה')}`, 'Scheduled')).join('')
+    : `<div class="empty"><div class="big">⏰</div><b>אין עדיין הודעות מתוזמנות</b>
+        למשל: "בוקר טוב" לקבוצת המשפחה כל יום שישי ב-8:00, או תזכורת לשלם חשבון ב-1 לכל חודש.<br><br>
+        <button class="btn primary" onclick="editScheduled()">+ הודעה ראשונה</button></div>`}`;
+};
+
+function nextBirthday(date) {
+  const md = String(date || '').slice(-5); if (!/^\d\d-\d\d$/.test(md)) return null;
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  let d = new Date(`${now.getFullYear()}-${md}T00:00`);
+  if (isNaN(d)) d = new Date(`${now.getFullYear()}-02-28T00:00`);
+  if (d < now) d = new Date(`${now.getFullYear() + 1}-${md}T00:00`);
+  return Math.round((d - now) / 864e5);
+}
+VIEWS.greetings = () => {
+  const list = byKind('greeting').sort((a, b) => (nextBirthday(a.date) ?? 999) - (nextBirthday(b.date) ?? 999));
+  return agentNote() + `<div class="toolbar"><div class="grow muted">בתאריך של כל אחד נשלחת לו תמונת ברכה עם השם שלו, ובשנה הבאה שוב.</div>
+      <button class="btn primary" onclick="editGreeting()">+ ברכה</button></div>
+    ${list.length ? list.map(r => {
+      const n = nextBirthday(r.date);
+      const when = n === 0 ? 'היום!' : n === 1 ? 'מחר' : n != null ? `בעוד ${n} ימים` : '';
+      const st = (window.SBCard && SBCard.STYLES[r.style]) || {};
+      return itemCard(r, `${st.emoji || '🎁'} ${esc(r.person || '')}`,
+        `<span class="tag">📅 ${esc(String(r.date || '').slice(-5).split('-').reverse().join('/'))} · ${esc(r.at || '09:00')}</span> <span class="tag">${when}</span> <span class="arrow">←</span> ${destLabel(r.to)}`,
+        lastInfo(r, 'נשלחה'), 'Greeting');
+    }).join('')
+    : `<div class="empty"><div class="big">🎁</div><b>אין עדיין ברכות</b>
+        מוסיפים שם, תאריך ויעד, והסוכן שולח בבוקר של היום הזה תמונת ברכה מעוצבת עם השם.<br><br>
+        <button class="btn primary" onclick="editGreeting()">+ ברכה ראשונה</button></div>`}`;
+};
+
+VIEWS.sources = () => {
+  const list = byKind('rss');
+  return agentNote() + `<div class="toolbar"><div class="grow muted">הסוכן בודק את הפיד, וכל פריט חדש נשלח ליעד.</div>
+      <button class="btn primary" onclick="editSource()">+ מקור</button></div>
+    ${list.length ? list.map(r => itemCard(r, esc(r.name || 'מקור'),
+        `<span class="tag mono ellip" style="max-width:320px">${esc(r.url || '')}</span> <span class="tag">כל ${esc(r.every || 15)} דק'</span>${r.contains ? ` <span class="tag">🔎 ${esc(r.contains)}</span>` : ''} <span class="arrow">←</span> ${destLabel(r.to)}`,
+        r.lastError ? `<span style="color:var(--red)">${esc(r.lastError)}</span>` : r.lastCheck ? `נבדק ${ago(r.lastCheck)}${r.itemCount ? ` · ${r.itemCount} פריטים בפיד` : ''}` : 'עוד לא נבדק', 'Source')).join('')
+    : `<div class="empty"><div class="big">📰</div><b>אין עדיין מקורות</b>
+        למשל פיד חדשות, בלוג או ערוץ יוטיוב. בבדיקה הראשונה הסוכן רק זוכר מה כבר יש, ומשם שולח רק פריטים חדשים.<br><br>
+        <button class="btn primary" onclick="editSource()">+ מקור ראשון</button></div>`}`;
+};
+
+// טופס כללי: כפתורי שמירה וביטול, וחיבור בחירת היעד
+function wireSide(k, allowAll) {
+  const T = $('#' + k + 'T'), C = $('#' + k + 'C'), M = $('#' + k + 'M');
+  T.onchange = () => { C.innerHTML = chatOptions(T.value, allowAll ? '*' : '', allowAll); M.style.display = 'none'; };
+  C.onchange = () => { M.style.display = C.value === '__manual' ? 'block' : 'none'; if (C.value === '__manual') M.focus(); };
+}
+function readSide(k) {
+  const type = $('#' + k + 'T').value; let chatId = $('#' + k + 'C').value;
+  if (chatId === '__manual') chatId = $('#' + k + 'M').value.trim();
+  const c = S.chats.find(c => c.type === type && c.chatId === chatId);
+  return { type, chatId, chatName: chatId === '*' ? '' : (c ? c.name : chatId) };
+}
+function openForm(title, body, collect, existing, kind, view) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog" id="xf"><h3>${title}</h3>${body}
+    <label class="check"><input type="checkbox" id="xE" ${!existing || existing.enabled !== false ? 'checked' : ''}> פעיל</label>
+    <div class="actions"><button class="btn primary" value="save">שמירה</button><button class="btn" value="cancel" formnovalidate>ביטול</button></div></form>`;
+  $('#xf').onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value === 'cancel') return;
+    ev.preventDefault();
+    const data = collect();
+    if (!data) return;
+    if (!data.to || !data.to.chatId) return toast('בחרו לאן לשלוח');
+    Object.assign(data, { kind, enabled: $('#xE').checked, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    const col = db.collection('users').doc(S.user.uid).collection('rules');
+    try {
+      if (existing) await col.doc(existing.id).set(data, { merge: true });
+      else await col.add({ ...data, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+      dlg.close(); toast('נשמר');
+      if (S.view !== view) location.hash = view;
+    } catch (e) { toast('שגיאה: ' + e.message); }
+  };
+  dlg.showModal();
+}
+
+window.editScheduled = id => {
+  const r = id ? S.rules.find(x => x.id === id) : null;
+  const v = r || { mode: 'daily', at: '08:00', days: [5], dom: 1, date: dateKey(1), to: { type: 'whatsapp', chatId: '' } };
+  openForm(r ? 'עריכת הודעה מתוזמנת' : 'הודעה מתוזמנת חדשה', `
+    <div class="field"><label>שם (בשבילכם)</label><input id="sN" value="${esc(v.name || '')}" placeholder="למשל: שבת שלום למשפחה" required></div>
+    <div class="field"><label>ההודעה</label><textarea id="sX" required placeholder="הטקסט שיישלח">${esc(v.text || '')}</textarea></div>
+    <fieldset class="box"><legend>מתי</legend>
+      <div class="two"><select id="sM">
+        ${[['once', 'פעם אחת'], ['daily', 'כל יום'], ['weekly', 'כל שבוע'], ['monthly', 'כל חודש']].map(([k, t]) => `<option value="${k}" ${v.mode === k ? 'selected' : ''}>${t}</option>`).join('')}
+      </select><input type="time" id="sA" value="${esc(v.at)}" required></div>
+      <div id="sOnce" class="field" style="margin:10px 0 0"><label>תאריך</label><input type="date" id="sD" value="${esc(v.date || dateKey(1))}"></div>
+      <div id="sWeek" class="days" style="margin-top:10px">${DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${(v.days || []).map(Number).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+      <div id="sMonth" class="field" style="margin:10px 0 0"><label>יום בחודש (אם אין יום כזה בחודש, נשלח ביום האחרון)</label><input type="number" id="sDom" min="1" max="31" value="${esc(v.dom || 1)}"></div>
+    </fieldset>
+    ${sideBox('sT', 'לאן', v.to, false)}`,
+  () => {
+    const mode = $('#sM').value, days = [...document.querySelectorAll('#sWeek input:checked')].map(x => +x.value);
+    if (mode === 'weekly' && !days.length) { toast('בחרו לפחות יום אחד'); return null; }
+    return { name: $('#sN').value.trim(), text: $('#sX').value, mode, at: $('#sA').value, date: $('#sD').value, days,
+      dom: Math.min(31, Math.max(1, +$('#sDom').value || 1)), to: readSide('sT'), lastKey: null, lastError: null };
+  }, r, 'scheduled', 'scheduled');
+  wireSide('sT', false);
+  const show = () => { const m = $('#sM').value; $('#sOnce').style.display = m === 'once' ? '' : 'none'; $('#sWeek').style.display = m === 'weekly' ? '' : 'none'; $('#sMonth').style.display = m === 'monthly' ? '' : 'none'; };
+  $('#sM').onchange = show; show();
+};
+
+window.editGreeting = id => {
+  const r = id ? S.rules.find(x => x.id === id) : null;
+  const v = r || { style: 'birthday', at: '09:00', caption: 'מזל טוב {name}! 🎉', to: { type: 'whatsapp', chatId: '' } };
+  const styles = (window.SBCard && SBCard.STYLES) || {};
+  openForm(r ? 'עריכת ברכה' : 'ברכה חדשה', `
+    <div class="preview"><iframe id="gPrev" title="תצוגה מקדימה"></iframe></div>
+    <div class="grid g2" style="gap:10px">
+      <div class="field"><label>שם על הברכה</label><input id="gP" value="${esc(v.person || '')}" placeholder="למשל: סבתא רחל" required></div>
+      <div class="field"><label>עיצוב</label><select id="gS">${Object.entries(styles).map(([k, st]) => `<option value="${k}" ${v.style === k ? 'selected' : ''}>${st.emoji} ${st.label}</option>`).join('')}</select></div>
+      <div class="field"><label>תאריך (השנה לא משנה)</label><input type="date" id="gD" value="${esc(v.date || '')}" required></div>
+      <div class="field"><label>שעת שליחה</label><input type="time" id="gA" value="${esc(v.at || '09:00')}" required></div>
+    </div>
+    <div class="field"><label>כותרת (לא חובה)</label><input id="gT" value="${esc(v.title || '')}" placeholder="ברירת המחדל לפי העיצוב"></div>
+    <div class="field"><label>שורה נוספת על התמונה (לא חובה)</label><input id="gU" value="${esc(v.sub || '')}" placeholder="למשל: עד 120!"></div>
+    <div class="field"><label>טקסט שנשלח עם התמונה. {name} יוחלף בשם</label><input id="gC" value="${esc(v.caption || '')}"></div>
+    ${sideBox('gTo', 'למי לשלוח', v.to, false)}`,
+  () => ({ person: $('#gP').value.trim(), name: 'ברכה ל' + $('#gP').value.trim(), style: $('#gS').value, date: $('#gD').value, at: $('#gA').value,
+    title: $('#gT').value.trim(), sub: $('#gU').value.trim(), caption: $('#gC').value, to: readSide('gTo'), lastKey: null, lastError: null }),
+  r, 'greeting', 'greetings');
+  wireSide('gTo', false);
+  const prev = () => { if (window.SBCard) $('#gPrev').srcdoc = SBCard.greetingHtml({ style: $('#gS').value, name: $('#gP').value || 'השם כאן', title: $('#gT').value.trim(), sub: $('#gU').value.trim() }); };
+  ['gP', 'gS', 'gT', 'gU'].forEach(k => $('#' + k).addEventListener('input', prev));
+  prev();
+};
+
+window.editSource = id => {
+  const r = id ? S.rules.find(x => x.id === id) : null;
+  const v = r || { every: 30, to: { type: 'whatsapp', chatId: '' } };
+  openForm(r ? 'עריכת מקור' : 'מקור חדש', `
+    <div class="field"><label>שם</label><input id="fN" value="${esc(v.name || '')}" placeholder="למשל: חדשות" required></div>
+    <div class="field"><label>כתובת הפיד (RSS או Atom)</label><input id="fU" type="url" class="mono" value="${esc(v.url || '')}" placeholder="https://example.com/rss.xml" required></div>
+    <div class="grid g2" style="gap:10px">
+      <div class="field"><label>לבדוק כל</label><select id="fE">${[15, 30, 60, 180, 720].map(n => `<option value="${n}" ${+v.every === n ? 'selected' : ''}>${n < 60 ? n + ' דקות' : n / 60 + ' שעות'}</option>`).join('')}</select></div>
+      <div class="field"><label>רק כותרות שמכילות (לא חובה)</label><input id="fK" value="${esc(v.contains || '')}" placeholder="מילים, מופרדות בפסיק"></div>
+    </div>
+    <p class="muted small" style="margin-top:0">ביוטיוב: <span class="mono">https://www.youtube.com/feeds/videos.xml?channel_id=…</span></p>
+    ${sideBox('fT', 'לאן', v.to, false)}`,
+  () => {
+    const url = $('#fU').value.trim();
+    const changed = !r || r.url !== url;
+    const d = { name: $('#fN').value.trim(), url, every: +$('#fE').value, contains: $('#fK').value.trim(), to: readSide('fT'), lastError: null };
+    if (changed) d.seen = null; // כתובת חדשה: מתחילים לזכור מחדש
+    return d;
+  }, r, 'rss', 'sources');
+  wireSide('fT', false);
+};
+
+window.sendNow = id => {
+  const r = S.rules.find(x => x.id === id);
+  if (agentState() !== 'on') return toast('הסוכן לא פועל');
+  db.collection('users').doc(S.user.uid).collection('rules').doc(id).update({ sendNow: Date.now() })
+    .then(() => toast(kindOf(r) === 'rss' ? 'הפריט האחרון יישלח תוך כמה שניות' : 'יישלח תוך כמה שניות'), e => toast(e.message));
+};
+
 // ---------- עריכת חוק ----------
 function chatOptions(type, sel, allowAll) {
   const list = S.chats.filter(c => c.type === type).sort((a, b) => (b.isGroup - a.isGroup) || String(a.name).localeCompare(b.name, 'he'));
@@ -484,20 +698,11 @@ window.editRule = (id, presetFrom) => {
     <label class="check"><input type="checkbox" id="rE" ${!r || r.enabled !== false ? 'checked' : ''}> פעיל</label>
     <div class="actions"><button class="btn primary" value="save">שמירה</button><button class="btn" value="cancel" formnovalidate>ביטול</button></div>
   </form>`;
-  for (const [k, allowAll] of [['rF', true], ['rT', false]]) {
-    const T = $('#' + k + 'T'), C = $('#' + k + 'C'), M = $('#' + k + 'M');
-    T.onchange = () => { C.innerHTML = chatOptions(T.value, allowAll ? '*' : '', allowAll); M.style.display = 'none'; };
-    C.onchange = () => { M.style.display = C.value === '__manual' ? 'block' : 'none'; if (C.value === '__manual') M.focus(); };
-  }
+  wireSide('rF', true); wireSide('rT', false);
   $('#rf').onsubmit = async ev => {
     if (ev.submitter && ev.submitter.value === 'cancel') return;
     ev.preventDefault();
-    const side = (k) => {
-      const type = $('#' + k + 'T').value; let chatId = $('#' + k + 'C').value;
-      if (chatId === '__manual') chatId = $('#' + k + 'M').value.trim();
-      const c = S.chats.find(c => c.type === type && c.chatId === chatId);
-      return { type, chatId, chatName: chatId === '*' ? '' : (c ? c.name : chatId) };
-    };
+    const side = readSide;
     const data = { name: $('#rN').value.trim(), from: side('rF'), to: side('rT'), contains: $('#rK').value.trim(),
       header: $('#rH').checked, enabled: $('#rE').checked, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
     if (!data.from.chatId) return toast('בחרו מאיפה');
@@ -516,7 +721,7 @@ window.editRule = (id, presetFrom) => {
 window.toggleRule = (id, on) => db.collection('users').doc(S.user.uid).collection('rules').doc(id).update({ enabled: on }).catch(e => toast(e.message));
 window.delRule = id => {
   const r = S.rules.find(x => x.id === id);
-  if (confirm(`למחוק את החוק "${r ? r.name : ''}"?`)) db.collection('users').doc(S.user.uid).collection('rules').doc(id).delete().catch(e => toast(e.message));
+  if (confirm(`למחוק את "${r ? r.name || r.person || '' : ''}"?`)) db.collection('users').doc(S.user.uid).collection('rules').doc(id).delete().catch(e => toast(e.message));
 };
 
 // ---------- נתונים ----------

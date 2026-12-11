@@ -1,6 +1,6 @@
 {
   "name": "switchboard-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "הסוכן של Switchboard: מעביר הודעות בין וואטסאפ לטלגרם לפי החוקים שבאתר",
   "main": "index.js",

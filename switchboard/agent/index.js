@@ -1,6 +1,7 @@
 'use strict';
 // הסוכן של Switchboard.
-// רץ על המחשב שלכם, קורא את חוקי ההעברה מ-Firestore ומעביר הודעות בין וואטסאפ לטלגרם.
+// רץ על המחשב שלכם, קורא את החוקים מ-Firestore ומעביר הודעות בין וואטסאפ לטלגרם.
+// הוא גם שולח הודעות מתוזמנות, ברכות מעוצבות ופריטים חדשים ממקורות RSS.
 // הוא מדווח לאתר: מצב החיבור, קוד QR לוואטסאפ, רשימת צ'אטים, מונים ויומן העברות.
 
 const fs = require('fs');
@@ -51,7 +52,10 @@ let rules = [];
 function listenRules() {
   userRef.collection('rules').onSnapshot(s => {
     rules = s.docs.map(d => ({ id: d.id, ...d.data() }));
-    log(`נטענו ${rules.length} חוקי העברה (${rules.filter(r => r.enabled !== false).length} פעילים)`);
+    const on = rules.filter(r => r.enabled !== false);
+    const count = k => on.filter(r => (r.kind || 'forward') === k).length;
+    log(`פעילים: ${count('forward')} חוקי העברה, ${count('scheduled')} מתוזמנות, ${count('greeting')} ברכות, ${count('rss')} מקורות`);
+    handleSendNow();
   }, e => log('שגיאה בטעינת החוקים:', e.message));
 }
 
@@ -108,7 +112,7 @@ async function handleIncoming(m) {
   rememberChat(m.source, m.chatId, m.chatName, m.isGroup);
   if (wasSentByUs(m.source, m.chatId, m.text)) return;
   const matched = rules.filter(r =>
-    r.enabled !== false && r.from && r.to && r.to.chatId &&
+    isForward(r) && r.enabled !== false && r.from && r.to && r.to.chatId &&
     r.from.type === m.source &&
     (r.from.chatId === '*' || String(r.from.chatId) === m.chatId) &&
     !(r.to.type === m.source && String(r.to.chatId) === m.chatId) &&
@@ -124,8 +128,9 @@ async function forward(r, m) {
   let ok = true, error = null;
   try { await send(r.to.type, String(r.to.chatId), text); } catch (e) { ok = false; error = e.message; }
   log(ok ? '→' : '✖', `${r.name || 'חוק'}: ${m.chatName} → ${r.to.chatName || r.to.chatId}${error ? ' (' + error + ')' : ''}`);
-  record(r, m, ok, error);
+  recordEvent(r, { fromType: m.source, from: m.chatName, sender: m.sender, text: m.text }, ok, error);
 }
+const isForward = r => !r.kind || r.kind === 'forward';
 
 async function send(type, chatId, text) {
   if (type === 'whatsapp') {
@@ -142,8 +147,31 @@ async function send(type, chatId, text) {
   throw new Error('יעד לא מוכר: ' + type);
 }
 
+async function sendImage(type, chatId, png, caption) {
+  if (type === 'whatsapp') {
+    if (!wa || !waReady) throw new Error('וואטסאפ לא מחובר');
+    const { MessageMedia } = require('whatsapp-web.js');
+    markSent(type, chatId, '[תמונה]' + (caption ? ' ' + caption : ''));
+    await wa.sendMessage(chatId, new MessageMedia('image/png', png.toString('base64'), 'greeting.png'), { caption, sendSeen: false });
+    return;
+  }
+  if (type === 'telegram') {
+    if (!tgToken) throw new Error('לא הוגדר בוט טלגרם');
+    const form = new FormData();
+    form.append('chat_id', chatId);
+    if (caption) form.append('caption', caption.slice(0, 1024));
+    form.append('photo', new Blob([png], { type: 'image/png' }), 'greeting.png');
+    const r = await fetch(`https://api.telegram.org/bot${tgToken}/sendPhoto`, { method: 'POST', body: form });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.description || ('HTTP ' + r.status));
+    return;
+  }
+  throw new Error('יעד לא מוכר: ' + type);
+}
+
+// ev: { fromType, from, sender, text }
 let logWrites = 0;
-function record(r, m, ok, error) {
+function recordEvent(r, ev, ok, error) {
   const d = today();
   const upd = { date: d, [ok ? 'forwarded' : 'failed']: FV.increment(1) };
   if (ok) {
@@ -153,9 +181,9 @@ function record(r, m, ok, error) {
   userRef.collection('stats').doc(d).set(upd, { merge: true }).catch(e => log('שגיאה בעדכון מונים:', e.message));
   userRef.collection('log').add({
     at: FV.serverTimestamp(), ruleId: r.id, ruleName: r.name || '',
-    fromType: m.source, from: m.chatName, sender: m.sender || '',
+    fromType: ev.fromType, from: ev.from || '', sender: ev.sender || '',
     toType: r.to.type, to: r.to.chatName || String(r.to.chatId),
-    text: m.text.slice(0, 300), ok, error
+    text: String(ev.text || '').slice(0, 300), ok, error
   }).catch(e => log('שגיאה ביומן:', e.message));
   if (++logWrites % 25 === 0) pruneLog().catch(() => {});
 }
@@ -360,6 +388,192 @@ async function startTelegram() {
   }
 }
 
+// ---------- מתוזמנות, ברכות ומקורות ----------
+// כולם נשמרים באוסף rules עם שדה kind (scheduled / greeting / rss), כדי שלא יהיה צריך לשנות את כללי הגישה.
+const { greetingHtml } = require('./card.js');
+const KIND_LABEL = { scheduled: 'הודעה מתוזמנת', greeting: 'ברכה', rss: 'מקור' };
+const ruleDoc = id => userRef.collection('rules').doc(id);
+
+const hm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
+// שולחים עד 15 דקות אחרי השעה, כדי שגם הפעלה קצת מאוחרת של הסוכן תשלח.
+const inWindow = (at, now) => { const t = hm(at), n = now.getHours() * 60 + now.getMinutes(); return !isNaN(t) && n >= t && n - t <= 15; };
+
+function scheduledKey(r, now) {
+  if (!inWindow(r.at, now)) return null;
+  const d = now.toLocaleDateString('sv-SE');
+  if (r.mode === 'once') { if (r.date !== d) return null; }
+  else if (r.mode === 'weekly') { if (!(r.days || []).map(Number).includes(now.getDay())) return null; }
+  else if (r.mode === 'monthly') {
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    if (Math.min(Number(r.dom) || 1, last) !== now.getDate()) return null;
+  }
+  return `${d} ${r.at}`;
+}
+
+function greetingKey(r, now) {
+  if (!inWindow(r.at || '09:00', now)) return null;
+  const md = String(r.date || '').slice(-5);
+  const y = now.getFullYear();
+  const todayMd = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const leap = new Date(y, 1, 29).getDate() === 29;
+  if (md !== todayMd && !(md === '02-29' && !leap && todayMd === '02-28')) return null;
+  return String(y);
+}
+
+const fillName = (t, name) => String(t || '').replace(/\{name\}/g, name || '');
+
+// צילום הברכה לתמונה. משתמשים בדפדפן של וואטסאפ אם הוא פתוח, אחרת פותחים אחד.
+let cardBrowser = null;
+async function renderCard(opts) {
+  let browser = wa && wa.pupBrowser;
+  if (!browser) {
+    if (!cardBrowser) {
+      cardBrowser = await require('puppeteer').launch({ headless: true, executablePath: findBrowser(), args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+    }
+    browser = cardBrowser;
+  }
+  const page = await browser.newPage();
+  try {
+    await page.setViewport({ width: 1080, height: 1080 });
+    await page.setContent(greetingHtml(opts), { waitUntil: 'load' });
+    return Buffer.from(await page.screenshot({ type: 'png' }));
+  } finally { await page.close().catch(() => {}); }
+}
+
+const firing = new Set();
+async function fireItem(r, key) {
+  const id = r.id + '|' + key;
+  if (firing.has(id)) return;
+  firing.add(id);
+  const isTest = key.startsWith('now');
+  if (!isTest) await ruleDoc(r.id).set({ lastKey: key }, { merge: true }).catch(() => {});
+  let ok = true, error = null, text = '';
+  try {
+    if (r.kind === 'scheduled') {
+      text = String(r.text || '');
+      if (!text.trim()) throw new Error('אין טקסט להודעה');
+      await send(r.to.type, String(r.to.chatId), text);
+    } else if (r.kind === 'greeting') {
+      text = fillName(r.caption || 'מזל טוב {name}! 🎉', r.person);
+      const png = await renderCard({ style: r.style, title: r.title, name: r.person, sub: r.sub });
+      await sendImage(r.to.type, String(r.to.chatId), png, text);
+      text = '[ברכה] ' + text;
+    }
+  } catch (e) { ok = false; error = e.message; }
+
+  const upd = { lastSentAt: FV.serverTimestamp(), lastError: error };
+  if (ok && !isTest && r.kind === 'scheduled' && r.mode === 'once') upd.enabled = false;
+  if (!ok && !isTest) {
+    // נכשל (למשל וואטסאפ עוד לא מחובר): ננסה שוב בעוד 3 דקות, כל עוד אנחנו בחלון של 15 הדקות.
+    upd.lastKey = null;
+    setTimeout(() => firing.delete(id), 3 * 60e3);
+  }
+  ruleDoc(r.id).set(upd, { merge: true }).catch(() => {});
+  log(ok ? '→' : '✖', `${KIND_LABEL[r.kind]}: ${r.name || r.person || ''} → ${r.to.chatName || r.to.chatId}${error ? ' (' + error + ')' : ''}`);
+  recordEvent(r, { fromType: r.kind, from: KIND_LABEL[r.kind], text }, ok, error);
+}
+
+function tick() {
+  const now = new Date();
+  for (const r of rules) {
+    if (r.enabled === false || !r.to || !r.to.chatId) continue;
+    const key = r.kind === 'scheduled' ? scheduledKey(r, now) : r.kind === 'greeting' ? greetingKey(r, now) : null;
+    if (key && r.lastKey !== key) fireItem(r, key);
+  }
+}
+
+// כפתור "שליחה עכשיו" באתר כותב sendNow; הסוכן שולח פעם אחת ומוחק את השדה.
+const handledNow = new Set();
+function handleSendNow() {
+  for (const r of rules) {
+    if (!r.sendNow || !r.to || !r.to.chatId) continue;
+    const k = r.id + '|' + r.sendNow;
+    if (handledNow.has(k)) continue;
+    handledNow.add(k);
+    ruleDoc(r.id).update({ sendNow: FV.delete() }).catch(() => {});
+    if (r.kind === 'rss') checkFeed(r, true).catch(e => log('מקור:', e.message));
+    else if (r.kind === 'scheduled' || r.kind === 'greeting') fireItem(r, 'now:' + r.sendNow);
+  }
+}
+
+// ----- RSS -----
+function decodeXml(s) {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/<[^>]+>/g, ' ') // כותרות Atom מסוג html מגיעות עם תגיות מקודדות
+    .replace(/\s+/g, ' ').trim();
+}
+function xmlTag(block, name) {
+  const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i').exec(block);
+  return m ? m[1] : '';
+}
+function parseFeed(xml) {
+  const items = [];
+  const re = /<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+  let m;
+  while ((m = re.exec(xml))) {
+    const b = m[2];
+    let link = decodeXml(xmlTag(b, 'link'));
+    if (!link) { const h = /<link[^>]*href=["']([^"']+)["']/i.exec(b); if (h) link = h[1].replace(/&amp;/g, '&'); }
+    const title = decodeXml(xmlTag(b, 'title'));
+    const id = decodeXml(xmlTag(b, 'guid')) || decodeXml(xmlTag(b, 'id')) || link || title;
+    if (id) items.push({ id: id.slice(0, 300), title, link });
+  }
+  return items;
+}
+async function fetchFeed(url) {
+  const res = await fetch(url, {
+    headers: { 'user-agent': 'Mozilla/5.0 (Switchboard RSS reader)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const items = parseFeed(await res.text());
+  if (!items.length) throw new Error('לא נמצאו פריטים. ודאו שזו כתובת של פיד RSS');
+  return items;
+}
+
+async function checkFeed(r, test) {
+  let items;
+  try { items = await fetchFeed(r.url); }
+  catch (e) {
+    log('מקור', r.name || r.url, ':', e.message);
+    ruleDoc(r.id).set({ lastCheck: FV.serverTimestamp(), lastError: e.message }, { merge: true }).catch(() => {});
+    return;
+  }
+  const seen = new Set(r.seen || []);
+  const firstTime = !Array.isArray(r.seen);
+  const matching = items.filter(i => keywordsOk(r, i.title));
+  // בבדיקה: הפריט האחרון. בפעם הראשונה: רק זוכרים את מה שכבר יש, בלי לשלוח. אחר כך: עד 5 פריטים חדשים.
+  const toSend = test ? matching.slice(0, 1) : firstTime ? [] : matching.filter(i => !seen.has(i.id)).slice(0, 5).reverse();
+  if (firstTime && !test) log(`מקור ${r.name || r.url}: נמצאו ${items.length} פריטים. מעכשיו יישלחו רק פריטים חדשים.`);
+  let lastError = null;
+  for (const i of toSend) {
+    const text = `📰 ${r.name || 'חדש'}\n${i.title}${i.link ? '\n' + i.link : ''}`;
+    let ok = true, error = null;
+    try { await send(r.to.type, String(r.to.chatId), text); } catch (e) { ok = false; error = lastError = e.message; }
+    log(ok ? '→' : '✖', `מקור ${r.name}: ${i.title}${error ? ' (' + error + ')' : ''}`);
+    recordEvent(r, { fromType: 'rss', from: r.name || 'מקור', text: i.title }, ok, error);
+  }
+  const newSeen = [...new Set([...items.map(i => i.id), ...(r.seen || [])])].slice(0, 300);
+  ruleDoc(r.id).set({ seen: newSeen, lastCheck: FV.serverTimestamp(), lastError, itemCount: items.length }, { merge: true }).catch(() => {});
+}
+
+const feedChecked = new Map();
+function checkFeeds() {
+  for (const r of rules) {
+    if (r.kind !== 'rss' || r.enabled === false || !r.url || !r.to || !r.to.chatId) continue;
+    const every = Math.max(5, Number(r.every) || 15) * 60e3;
+    if (Date.now() - (feedChecked.get(r.id) || 0) < every) continue;
+    feedChecked.set(r.id, Date.now());
+    checkFeed(r).catch(e => log('מקור:', e.message));
+  }
+}
+
 // ---------- הפעלה ----------
 async function main() {
   console.log(`\nSwitchboard — סוכן גרסה ${VERSION}\n`);
@@ -376,6 +590,9 @@ async function main() {
   setInterval(() => setAgent({ online: true }), 30e3);
 
   listenRules();
+  setInterval(tick, 20e3);
+  setInterval(checkFeeds, 60e3);
+  setTimeout(() => { tick(); checkFeeds(); }, 15e3);
   if (useWhatsApp) startWhatsApp();
   if (tgToken) startTelegram();
   if (!useWhatsApp && !tgToken) log('שימו לב: וואטסאפ כבוי ואין טוקן טלגרם, אז אין מה להעביר.');
@@ -389,6 +606,7 @@ async function shutdown() {
   log('עוצר...');
   await agentRef.set({ online: false, lastSeen: FV.serverTimestamp() }, { merge: true }).catch(() => {});
   if (wa) await Promise.race([wa.destroy().catch(() => {}), sleep(5000)]);
+  if (cardBrowser) await cardBrowser.close().catch(() => {});
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
