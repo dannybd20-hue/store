@@ -42,9 +42,25 @@ const FV = admin.firestore.FieldValue;
 const userRef = db.collection('users').doc(cfg.agentKey);
 const agentRef = userRef.collection('meta').doc('agent');
 
-function setAgent(data) {
-  return agentRef.set({ ...data, lastSeen: FV.serverTimestamp() }, { merge: true })
-    .catch(e => log('שגיאה בעדכון המצב באתר:', e.message));
+// ---------- האפליקציות שלי (יט"ר / יחפ"ץ) ----------
+// לכל אפליקציה קובץ מפתח נפרד של הפרויקט שלה, ב-config.json תחת apps. הסוכן כותב רק לאוסף waDrafts שם.
+const APPS = { yatar: { label: 'יט"ר', project: 'yatar-israel' }, yahpatz: { label: 'יחפ"ץ', project: 'yahpatz-43111' } };
+// אפליקציה נוספת (למשל איחוד הצלה): "apps": { "ichud": { "key": "ichud-key.json", "label": "איחוד הצלה" } }
+for (const [key, v] of Object.entries(cfg.apps || {})) {
+  if (!APPS[key] && v && typeof v === 'object' && /^[a-z0-9_-]{1,30}$/i.test(key)) APPS[key] = { label: String(v.label || key) };
+}
+const appDbs = {}, appState = {};
+for (const [key, A] of Object.entries(APPS)) {
+  const v = cfg.apps && cfg.apps[key], file = v && typeof v === 'object' ? v.key : v;
+  if (!file) { appState[key] = { label: A.label, state: 'off' }; continue; }
+  try {
+    const p = path.resolve(__dirname, file);
+    if (!fs.existsSync(p)) throw new Error('לא נמצא הקובץ ' + p);
+    const sa = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+    if (A.project && sa.project_id !== A.project) throw new Error(`הקובץ שייך לפרויקט ${sa.project_id} ולא ל-${A.project}`);
+    appDbs[key] = admin.firestore(admin.initializeApp({ credential: admin.credential.cert(sa) }, 'app_' + key));
+    appState[key] = { label: A.label, state: 'ok', project: sa.project_id };
+  } catch (e) { appState[key] = { label: A.label, state: 'שגיאה: ' + e.message }; }
 }
 
 // ---------- חוקים ----------
@@ -54,7 +70,7 @@ function listenRules() {
     rules = s.docs.map(d => ({ id: d.id, ...d.data() }));
     const on = rules.filter(r => r.enabled !== false);
     const count = k => on.filter(r => (r.kind || 'forward') === k).length;
-    log(`פעילים: ${count('forward')} חוקי העברה, ${count('scheduled')} מתוזמנות, ${count('greeting')} ברכות, ${count('rss')} מקורות`);
+    log(`פעילים: ${count('forward')} חוקי העברה, ${count('scheduled')} מתוזמנות, ${count('greeting')} ברכות, ${count('rss')} מקורות, ${count('app')} התראות לאפליקציות`);
     handleSendNow();
   }, e => log('שגיאה בטעינת החוקים:', e.message));
 }
@@ -111,6 +127,12 @@ function keywordsOk(rule, text) {
 async function handleIncoming(m) {
   rememberChat(m.source, m.chatId, m.chatName, m.isGroup);
   if (wasSentByUs(m.source, m.chatId, m.text)) return;
+  const appHits = rules.filter(r =>
+    r.kind === 'app' && r.enabled !== false && r.from && r.to && APPS[r.to.chatId] &&
+    r.from.type === m.source && (r.from.chatId === '*' || String(r.from.chatId) === m.chatId) &&
+    String(r.contains || '').trim() && keywordsOk(r, m.text));
+  const doneApps = new Set();
+  for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, m); }
   const matched = rules.filter(r =>
     isForward(r) && r.enabled !== false && r.from && r.to && r.to.chatId &&
     r.from.type === m.source &&
@@ -131,6 +153,33 @@ async function forward(r, m) {
   recordEvent(r, { fromType: m.source, from: m.chatName, sender: m.sender, text: m.text }, ok, error);
 }
 const isForward = r => !r.kind || r.kind === 'forward';
+
+// הודעה מתאימה בקבוצה -> טיוטת אירוע באפליקציה (waDrafts). אחמ"ש/קצין מאשר ופותח אירוע, או דוחה.
+const matchedWord = (r, text) => String(r.contains || '').split(',').map(s => s.trim()).filter(Boolean).find(k => text.toLowerCase().includes(k.toLowerCase())) || '';
+async function toApp(r, m, test) {
+  const key = r.to.chatId, label = APPS[key].label;
+  let ok = true, error = null;
+  try {
+    const fdb = appDbs[key];
+    if (!fdb) throw new Error(appState[key].state === 'off' ? `אין קובץ מפתח ל${label} ב-config.json` : appState[key].state);
+    const id = require('crypto').createHash('sha1').update(`${m.source}|${m.chatId}|${m.id || m.text}`).digest('hex').slice(0, 24);
+    await fdb.collection('waDrafts').doc(id).create({
+      text: String(m.text).slice(0, 2000), group: m.chatName || '', sender: m.sender || '', keyword: test ? 'בדיקה' : matchedWord(r, m.text),
+      rule: r.name || '', source: m.source, test: !!test, at: admin.firestore.Timestamp.now()
+    }).catch(e => { if (e.code !== 6) throw e; }); // 6 = כבר קיים (אותה הודעה)
+  } catch (e) { ok = false; error = e.message; }
+  log(ok ? '→' : '✖', `${label}: טיוטת אירוע מ-${m.chatName}${error ? ' (' + error + ')' : ''}`);
+  ruleDoc(r.id).set({ lastSentAt: FV.serverTimestamp(), lastError: error }, { merge: true }).catch(() => {});
+  recordEvent(r, { fromType: m.source, from: m.chatName, sender: m.sender, text: m.text }, ok, error);
+}
+// טיוטות שלא טופלו נמחקות אחרי יום
+async function pruneDrafts() {
+  const old = admin.firestore.Timestamp.fromMillis(Date.now() - 24 * 3600e3);
+  for (const fdb of Object.values(appDbs)) {
+    const s = await fdb.collection('waDrafts').where('at', '<', old).limit(100).get().catch(() => null);
+    if (s && !s.empty) { const b = fdb.batch(); s.docs.forEach(d => b.delete(d.ref)); await b.commit().catch(() => {}); }
+  }
+}
 
 async function send(type, chatId, text) {
   if (type === 'whatsapp') {
@@ -326,7 +375,7 @@ async function onWaMessage(msg) {
     }
   }
   log('← הודעה ב-' + chatName);
-  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, isGroup });
+  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, isGroup, id: msg.id && msg.id._serialized });
 }
 
 // ---------- טלגרם ----------
@@ -376,7 +425,7 @@ async function startTelegram() {
         const sender = m.from ? [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') : (m.author_signature || '');
         await handleIncoming({
           source: 'telegram', chatId: String(m.chat.id), chatName: tgChatName(m.chat),
-          sender, text, isGroup: m.chat.type !== 'private'
+          sender, text, isGroup: m.chat.type !== 'private', id: String(m.message_id)
         }).catch(e => log('שגיאה בהודעת טלגרם:', e.message));
       }
     } catch (e) {
@@ -492,6 +541,7 @@ function handleSendNow() {
     handledNow.add(k);
     ruleDoc(r.id).update({ sendNow: FV.delete() }).catch(() => {});
     if (r.kind === 'rss') checkFeed(r, true).catch(e => log('מקור:', e.message));
+    else if (r.kind === 'app' && APPS[r.to.chatId]) toApp(r, { source: r.from.type, chatId: r.from.chatId, chatName: r.from.chatName || 'בדיקה', sender: 'Switchboard', text: 'הודעת בדיקה מ-Switchboard: כך תיראה טיוטת אירוע מקבוצת וואטסאפ', id: 'test' + r.sendNow }, true);
     else if (r.kind === 'scheduled' || r.kind === 'greeting') fireItem(r, 'now:' + r.sendNow);
   }
 }
@@ -585,8 +635,11 @@ async function main() {
   await setAgent({
     online: true, version: VERSION, host: os.hostname(), startedAt: FV.serverTimestamp(),
     whatsapp: useWhatsApp ? { state: 'starting', qr: null, error: null } : { state: 'off', qr: null, error: null },
-    telegram: tgToken ? { state: 'starting', error: null } : { state: 'off', error: null }
+    telegram: tgToken ? { state: 'starting', error: null } : { state: 'off', error: null },
+    apps: appState
   });
+  for (const st of Object.values(appState)) if (st.state !== 'off') log(`${st.label}:`, st.state === 'ok' ? 'מחובר' : st.state);
+  setInterval(() => pruneDrafts().catch(() => {}), 3600e3);
   setInterval(() => setAgent({ online: true }), 30e3);
 
   listenRules();
