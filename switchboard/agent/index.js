@@ -176,10 +176,10 @@ async function toApp(r, m, test) {
     const id = require('crypto').createHash('sha1').update(`${m.source}|${m.chatId}|${m.id || m.text}`).digest('hex').slice(0, 24);
     await fdb.collection('waDrafts').doc(id).create({
       text: String(m.text).slice(0, 2000), group: m.chatName || '', sender: m.sender || '', keyword: test ? 'בדיקה' : matchedWord(r, m.text),
-      rule: r.name || '', source: m.source, test: !!test, at: admin.firestore.Timestamp.now()
+      rule: r.name || '', source: m.source, test: !!test, auto: !test && r.mode === 'event', at: admin.firestore.Timestamp.now()
     }).catch(e => { if (e.code !== 6) throw e; }); // 6 = כבר קיים (אותה הודעה)
   } catch (e) { ok = false; error = e.message; }
-  log(ok ? '→' : '✖', `${label}: טיוטת אירוע מ-${m.chatName}${error ? ' (' + error + ')' : ''}`);
+  log(ok ? '→' : '✖', `${label}: ${!test && r.mode === 'event' ? 'אירוע' : 'טיוטת אירוע'} מ-${m.chatName}${error ? ' (' + error + ')' : ''}`);
   ruleDoc(r.id).set({ lastSentAt: FV.serverTimestamp(), lastError: error }, { merge: true }).catch(() => {});
   recordEvent(r, { fromType: m.source, from: m.chatName, sender: m.sender, text: m.text }, ok, error);
 }
