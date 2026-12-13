@@ -135,7 +135,8 @@ async function handleIncoming(m) {
   const appHits = rules.filter(r =>
     r.kind === 'app' && r.enabled !== false && r.from && r.to && APPS[r.to.chatId] &&
     r.from.type === m.source && (r.from.chatId === '*' || String(r.from.chatId) === m.chatId) &&
-    String(r.contains || '').trim() && keywordsOk(r, m.text));
+    (r.from.chatId !== '*' || String(r.contains || '').trim()) && // כל הצ'אטים: רק עם מילות מפתח
+    !ownAppMessage(r.to.chatId, m.text) && keywordsOk(r, m.text));
   const doneApps = new Set();
   for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, m); }
   const matched = rules.filter(r =>
@@ -159,6 +160,11 @@ async function forward(r, m) {
 }
 const isForward = r => !r.kind || r.kind === 'forward';
 
+// הודעה שהאפליקציה עצמה שלחה לקבוצה (יש בה קישור לאתר שלה, למשל ביפר של אירוע שכבר נפתח) לא חוזרת אליה כטיוטה
+function ownAppMessage(key, text) {
+  const proj = (appState[key] && appState[key].project) || (APPS[key] && APPS[key].project);
+  return !!proj && new RegExp(proj.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.(web\\.app|firebaseapp\\.com)', 'i').test(text);
+}
 // הודעה מתאימה בקבוצה -> טיוטת אירוע באפליקציה (waDrafts). אחמ"ש/קצין מאשר ופותח אירוע, או דוחה.
 const matchedWord = (r, text) => String(r.contains || '').split(',').map(s => s.trim()).filter(Boolean).find(k => text.toLowerCase().includes(k.toLowerCase())) || '';
 async function toApp(r, m, test) {
