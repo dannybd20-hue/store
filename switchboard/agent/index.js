@@ -63,6 +63,11 @@ for (const [key, A] of Object.entries(APPS)) {
   } catch (e) { appState[key] = { label: A.label, state: 'שגיאה: ' + e.message }; }
 }
 
+function setAgent(data) {
+  return agentRef.set({ ...data, lastSeen: FV.serverTimestamp() }, { merge: true })
+    .catch(e => log('שגיאה בעדכון המצב באתר:', e.message));
+}
+
 // ---------- חוקים ----------
 let rules = [];
 function listenRules() {
