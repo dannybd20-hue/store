@@ -211,7 +211,7 @@ input[type=checkbox]{accent-color:#7c5cff}
 <script>
 'use strict';
 const CFG = window.FIREBASE_CONFIG;
-const AGENT_VERSION = '0.3.0';
+const AGENT_VERSION = '0.3.1';
 const RAW = 'https://raw.githubusercontent.com/dannybd20-hue/store/main/switchboard/agent/';
 const DOWNLOAD_URL = 'https://github.com/dannybd20-hue/store/archive/refs/heads/main.zip';
 const $ = s => document.querySelector(s);
@@ -574,10 +574,10 @@ VIEWS.apps = () => {
   const cfgSnippet = `"apps": {\n  "yatar": "yatar-key.json",\n  "yahpatz": "yahpatz-key.json",\n  "ichud": { "key": "ichud-key.json", "label": "איחוד הצלה" }\n}`;
   return agentNote() + `<div class="grid g2">${Object.values(APPS).map(A => `<div class="card"><h3>🚨 ${esc(A.name)}</h3>
       <div>${appStatus(A)}</div>${A.project ? `<p class="muted small">פרויקט <span class="mono">${esc(A.project)}</span></p>` : ''}</div>`).join('')}</div>
-    <div class="toolbar"><div class="grow muted">הודעה בקבוצה שמכילה מילת מפתח הופכת לטיוטת אירוע באפליקציה. אחמ"ש או קצין מאשר ופותח אירוע, או דוחה. שום הקפצה לא יוצאת בלי אישור.</div>
+    <div class="toolbar"><div class="grow muted">הודעה בקבוצה (כל הודעה, או רק עם מילות מפתח) הופכת לטיוטת אירוע באפליקציה. אחמ"ש או קצין מאשר ופותח אירוע, או דוחה. שום הקפצה לא יוצאת בלי אישור.</div>
       <button class="btn primary" onclick="editApp()">+ קבוצה</button></div>
     ${list.length ? list.map(r => itemCard(r, esc(r.name || 'ללא שם'),
-        `${typeTag(r.from.type, r.from.chatId === '*' ? 'כל הקבוצות' : (r.from.chatName || r.from.chatId))} <span class="tag">🔎 ${esc(r.contains || '')}</span> <span class="arrow">←</span> ${typeTag('app', r.to.chatName)}`,
+        `${typeTag(r.from.type, r.from.chatId === '*' ? 'כל הקבוצות' : (r.from.chatName || r.from.chatId))} <span class="tag">${r.contains ? '🔎 ' + esc(r.contains) : 'כל הודעה'}</span> <span class="arrow">←</span> ${typeTag('app', r.to.chatName)}`,
         lastInfo(r, 'טיוטה אחרונה'), 'App')).join('')
     : `<div class="empty"><div class="big">🚨</div><b>עוד לא הוגדרו קבוצות</b>
         בוחרים קבוצת וואטסאפ, מילות מפתח (למשל: תאונה, חילוץ, דחוף) ואפליקציה.<br><br>
@@ -597,12 +597,11 @@ window.editApp = id => {
   openForm(r ? 'עריכת קבוצה לאפליקציה' : 'קבוצה לאפליקציה', `
     <div class="field"><label>שם (בשבילכם)</label><input id="aN" value="${esc(v.name || '')}" placeholder="למשל: מוקד צפון ליט&quot;ר" required></div>
     ${sideBox('aF', 'איזו קבוצה', v.from, false)}
-    <div class="field"><label>מילות מפתח (חובה, מפרידים בפסיק)</label><input id="aK" value="${esc(v.contains || '')}" placeholder="למשל: תאונה, חילוץ, דחוף, רכב תקוע" required></div>
+    <div class="field"><label>מילות מפתח (מפרידים בפסיק). ריק = כל הודעה בקבוצה</label><input id="aK" value="${esc(v.contains || '')}" placeholder="למשל: תאונה, חילוץ, דחוף, רכב תקוע"></div>
     <div class="field"><label>לאיזו אפליקציה</label><select id="aA">${Object.entries(APPS).map(([k, A]) => `<option value="${esc(k)}" ${v.to.chatId === k ? 'selected' : ''}>🚨 ${esc(A.name)}</option>`).join('')}</select></div>`,
   () => {
     const from = readSide('aF'), contains = $('#aK').value.trim(), a = $('#aA').value;
     if (!from.chatId) { toast('בחרו קבוצה'); return null; }
-    if (!contains) { toast('צריך לפחות מילת מפתח אחת'); return null; }
     return { name: $('#aN').value.trim(), from, contains, to: { type: 'app', chatId: a, chatName: APPS[a].name }, lastError: null };
   }, r, 'app', 'apps');
   wireSide('aF', false);
