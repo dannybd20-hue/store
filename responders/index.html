@@ -438,7 +438,7 @@ function openReport(city,a,d){
     const o=S[nm]=S[nm]||{n:0,ans:0,ok:0,mw:[0,0,0]};o.n+=p.n;o.ans+=p.ans;
     if(p.has90){o.ok+=p.t90[0]+p.t90[1]+p.t90[2];for(let w=0;w<3;w++)o.mw[w]+=p.nw[w]-p.t90[w];}else{o.ok+=p.ans;for(let w=0;w<3;w++)o.mw[w]+=p.mw[w];}});
   const streets=Object.entries(S).map(([nm,o])=>Object.assign({nm,miss:o.n-o.ok},o)).sort((x,y)=>y.miss-x.miss);
-  const H=Array.isArray(c.hourly)&&c.hourly.length===24?c.hourly:null,HM=c.hourlyMonths||M;
+  const H=!Array.isArray(c.hourly)?null:c.hourly.length===24&&Array.isArray(c.hourly[0])?c.hourly:c.hourly.length===72?Array.from({length:24},(_,i)=>c.hourly.slice(i*3,i*3+3)):null,HM=c.hourlyMonths||M;
   const growth=c.growthPct?Math.round(c.population*(1+c.growthPct/100)):0;
   const lbl=okLbl(q),recs=a.recs.slice().sort((x,y)=>y.n-x.n);
   const html=`<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>דוח סניף ${esc(c.name)}</title>
