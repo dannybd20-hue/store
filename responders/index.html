@@ -427,6 +427,43 @@ function realNeed(cid,R){
 const okLbl=q=>q&&q.has90?"כונן תוך 90 שניות":"מענה";
 const ruleText=q=>(q.has90?"אירוע נחשב תקין רק אם כונן הגיע תוך 90 שניות (הזמנים בדוח בדקות שלמות, אז זה הגעה באותה דקה או בדקה שאחרי הקבלה). ":"")+
   (q.months>1?`הנתונים מ-${fmt(q.months)} חודשים, והספירה היא ממוצע לחודש. `:"")+`רחוב שבכל האירועים בו היה ${okLbl(q)}: לא צריך להוסיף. מקום שבו אירוע אחד ${q.months>1?"בחודש (בממוצע) ":""}היה בלי ${okLbl(q)}: +1 כונן. מקום עם 2 ומעלה: +2.${q.months>1?" פחות מחצי אירוע בחודש: לא נכנס.":""} נספר בנפרד לבוקר (07–15), ערב (15–23) ולילה (23–07), ומקומות עד ${fmt(q.near)} מ׳ זה מזה`+(q.has90?" (המרחק שכונן עובר ב-90 שניות)":"")+" חולקים המלצה אחת.";
+/* printable branch report */
+function openReport(city,a,d){
+  const r=a.r,c=r.c,q=a.rn,M=q.months||1,esc=t=>String(t==null?"":t).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+  const f=(n,k=0)=>fmt(n,k),pc=(a_,b_)=>b_?f(100*a_/b_)+"%":"—";
+  const resp=a.resp.filter(p=>p.imported),act=resp.filter(p=>p.active!==false).length;
+  const tbl=(head,rows)=>`<table><thead><tr>${head.map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.map(rw=>`<tr>${rw.map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  // streets: group event points by the nearest street on the map
+  const S={};IMPORTED.filter(p=>p.city===city.id&&p.type==="incident"&&p.n).forEach(p=>{const [x,y]=d.xy(p.lat,p.lng);const nm=nearestStreet(d,x,y)||"(ללא שם)";
+    const o=S[nm]=S[nm]||{n:0,ans:0,ok:0,mw:[0,0,0]};o.n+=p.n;o.ans+=p.ans;
+    if(p.has90){o.ok+=p.t90[0]+p.t90[1]+p.t90[2];for(let w=0;w<3;w++)o.mw[w]+=p.nw[w]-p.t90[w];}else{o.ok+=p.ans;for(let w=0;w<3;w++)o.mw[w]+=p.mw[w];}});
+  const streets=Object.entries(S).map(([nm,o])=>Object.assign({nm,miss:o.n-o.ok},o)).sort((x,y)=>y.miss-x.miss);
+  const H=Array.isArray(c.hourly)&&c.hourly.length===24?c.hourly:null,HM=c.hourlyMonths||M;
+  const growth=c.growthPct?Math.round(c.population*(1+c.growthPct/100)):0;
+  const lbl=okLbl(q),recs=a.recs.slice().sort((x,y)=>y.n-x.n);
+  const html=`<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>דוח סניף ${esc(c.name)}</title>
+<style>body{font:14px/1.5 system-ui,Arial,sans-serif;color:#111;margin:24px;max-width:1000px}h1{margin:0 0 4px}h2{margin:28px 0 8px;border-bottom:2px solid #d71920;padding-bottom:4px}
+table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #bbb;padding:4px 8px;text-align:right}th{background:#f1f1f1}td:not(:first-child){font-variant-numeric:tabular-nums}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.kp div{border:1px solid #ccc;border-radius:8px;padding:8px}.kp b{display:block;font-size:22px}.muted{color:#555;font-size:12px}
+.bar{position:fixed;top:8px;left:8px}@media print{.bar{display:none}body{margin:10mm}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
+<div class="bar"><button onclick="print()">הדפסה / שמירה כ-PDF</button></div>
+<h1>דוח סניף: ${esc(c.name)}</h1><div class="muted">הופק ${esc(new Date().toLocaleDateString("he-IL"))} · נתוני אירועים: ${esc(IMP_PERIOD)} (${f(M)} חודשים) · יעד: ${esc(lbl)}</div>
+<h2>נתוני הסניף</h2><div class="kp">
+<div>כוננים רשומים<b>${f(c.registered)}</b></div><div>כוננים פעילים (5 אירועים ומעלה)<b>${f(c.active)}</b></div>
+<div>שטח גיאוגרפי<b>${f(c.areaKm2,1)} קמ״ר</b></div><div>אוכלוסייה היום<b>${f(c.population)}</b></div>
+<div>צפי גידול אוכלוסייה<b>${c.growthPct?"+"+f(c.growthPct)+"%":"—"}</b>${growth?`<span class="muted">כ-${f(growth)} תושבים</span>`:""}</div>
+<div>אירועים בחודש (ממוצע)<b>${f(q.evN/M)}</b></div><div>קיבלו מענה<b>${pc(q.evAns,q.evN)}</b></div><div>${esc(q.has90?"כונן תוך 90 שניות":"מענה")}<b>${pc(q.evOk,q.evN)}</b></div></div>
+<h2>סיכום והמלצה</h2><div class="kp"><div>כוננים פעילים היום<b>${f(c.active)}</b></div><div>להוסיף<b>${f(q.add)}</b></div><div>תקן מומלץ<b>${f(c.active+q.add)}</b></div><div>מקומות להוספה<b>${f(recs.length)}</b></div></div>
+<p>${esc(ruleText(q))}</p>
+<h2>פערים במענה לפי משמרת</h2>${tbl(["משמרת","אירועים","בלי "+lbl,lbl,"כוננים להוסיף"],[0,1,2].map(w=>{const n=q.nW[w],m=q.missW[w];return [SHIFTS[w],f(n),f(m),pc(n-m,n),f(q.addW[w])];}))}
+${H?`<h2>פערים במענה לפי שעה</h2><p class="muted">ממוצע לחודש, ${f(HM)} חודשים.</p>${tbl(["שעה","אירועים בחודש","קיבלו מענה","כונן תוך 90 שניות","בלי כונן תוך 90 שניות בחודש"],H.map((x,hh)=>[String(hh).padStart(2,"0")+":00–"+String((hh+1)%24).padStart(2,"0")+":00",f(x[0]/HM,1),pc(x[1],x[0]),pc(x[2],x[0]),f((x[0]-x[2])/HM,1)]))}`:""}
+<h2>היכן נדרשים כוננים, לפי משמרת</h2><p class="muted">כל שורה היא מקום על המפה, וכמה כוננים זמינים צריך להוסיף בו בכל משמרת.</p>
+${tbl(["#","אזור (רחוב קרוב)","בוקר 07–15","ערב 15–23","לילה 23–07","סה״כ","אירועים בלי "+lbl,"מיקום"],recs.map((x,i)=>[i+1,x.street||"",x.byW?f(x.byW[0]):"",x.byW?f(x.byW[1]):"",x.byW?f(x.byW[2]):"",f(x.n),f(x.miss),x.lat.toFixed(5)+", "+x.lng.toFixed(5)]))}
+<h2>פערים במענה לפי רחוב</h2><p class="muted">${f(streets.filter(x=>x.miss>0).length)} רחובות עם אירועים בלי ${esc(lbl)}, מתוך ${f(streets.length)}. ממוינים לפי מספר האירועים בלי ${esc(lbl)}.</p>
+${tbl(["רחוב","אירועים","קיבלו מענה",lbl,"בלי "+lbl,"מתוכם בוקר","ערב","לילה"],streets.map(x=>[x.nm,f(x.n),pc(x.ans,x.n),pc(x.ok,x.n),f(x.miss),f(x.mw[0]),f(x.mw[1]),f(x.mw[2])]))}
+<p class="muted">${esc(c.dataNote||"")}</p></body></html>`;
+  const w=window.open("","_blank");if(!w){alert("הדפדפן חסם את פתיחת הדוח. אפשרו חלונות קופצים לאתר ונסו שוב.");return;}
+  w.document.open();w.document.write(html);w.document.close();}
 function branchStatus(r){
   if(r.missing.length)return["miss","חסרים נתונים"];
   if(r.real){const ok=r.real.evOk/r.real.evN;return status(ok,r.Pr);}
@@ -855,6 +892,7 @@ function renderPanel(){
     :[stat(`קריאות עם כונן בטווח`,fmt(a.covFull*100)+"%",cls),
       stat("כוננים פעילים על המפה"+(a.resp.length>act?` (+${fmt(a.resp.length-act)} לא פעילים)`:""),fmt(act)),
       stat("אחרי ההוספה",fmt(a.covAfter*100)+"%","ok")])));
+  if(a.real)P.append(h("button",{class:"btn primary",type:"button",style:"width:100%",onclick:()=>openReport(city,a,curData)},"הפקת דוח לסניף"));
   if(a.real&&a.nW&&a.nW.some(v=>v))P.append(h("div",{class:"stats"},...[0,1,2].map(w=>{const n=a.nW[w],m=a.missW[w],ok=n?(n-m)/n:1;
     return stat(`${SHIFT_SHORT[w]}: ${fmt(100*ok)}% ${a.rn.has90?"תוך 90 שניות":"מענה"} (${fmt(m)} מתוך ${fmt(n)} בלי ${okLbl(a.rn)})`,`+${fmt(a.addW[w])}`,a.addW[w]?status(ok,r.Pr)[0]:"ok");})));
   const impR=a.resp.filter(p=>p.imported&&p.active!==false).length,impG=a.resp.filter(p=>p.imported&&p.active===false).length,impI=IMPORTED.filter(p=>p.city===city.id&&p.type==="incident").length;
