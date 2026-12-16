@@ -523,7 +523,7 @@ VIEWS.scheduled = () => {
     <div class="toolbar" style="margin-top:22px"><div class="grow muted"><b>🎲 הודעות אקראיות</b> · בכל יום שנבחר נשלחת הודעה אחת, בשעה אקראית בתוך טווח, מתוך רשימת נוסחים שמתחלפים בלי חזרה.</div>
       <button class="btn primary" onclick="editRandom()">+ הודעה אקראית</button></div>
     ${byKind('random').map(r => itemCard(r, esc(r.name || 'ללא שם'),
-        `<span class="tag">🎲 ${esc(randomWhen(r))}</span> <span class="tag">${(r.texts || []).length} נוסחים</span> <span class="arrow">←</span> ${destLabel(r.to)}`,
+        `<span class="tag">🎲 ${esc(randomWhen(r))}</span> <span class="tag">${(r.texts || []).length} נוסחים${(n => n ? ` + ${n} ימים קבועים` : '')(Object.values(r.dayTexts || {}).filter(Boolean).length)}</span> <span class="arrow">←</span> ${destLabel(r.to)}`,
         `${randomNext(r)}${r.lastError ? ` · <span style="color:var(--red)">${esc(r.lastError)}</span>` : r.lastSentAt ? ` · נשלחה לאחרונה ${ago(r.lastSentAt)}` : ''}`, 'Random')).join('')}`;
 };
 function randomWhen(r) { return `${(r.days || []).slice().sort().map(d => DAYS[d]).join(', ') || 'אין ימים'} · ${r.from || '?'}–${r.until || '?'}`; }
@@ -539,12 +539,16 @@ window.editRandom = id => {
   const v = r || { days: [0, 1, 2, 3, 4], from: '09:00', until: '12:00', texts: [], to: { type: 'whatsapp', chatId: '' } };
   openForm(r ? 'עריכת הודעה אקראית' : 'הודעה אקראית חדשה', `
     <div class="field"><label>שם (בשבילכם)</label><input id="qN" value="${esc(v.name || '')}" placeholder="למשל: בוקר טוב לאמא" required></div>
-    <div class="field"><label>נוסחים, אחד בכל שורה (מתחלפים בסבב מעורבב, בלי חזרה עד שכולם נשלחו)</label><textarea id="qX" rows="5" required placeholder="בוקר טוב!&#10;מה שלומך היום?&#10;יום נהדר 🌞">${esc((v.texts || []).join('\n'))}</textarea></div>
+    <div class="field"><label>נוסחים, אחד בכל שורה (מתחלפים בסבב מעורבב, בלי חזרה עד שכולם נשלחו)</label><textarea id="qX" rows="5" placeholder="בוקר טוב!&#10;מה שלומך היום?&#10;יום נהדר 🌞">${esc((v.texts || []).join('\n'))}</textarea></div>
     <fieldset class="box"><legend>מתי (שעון ישראל)</legend>
       <div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${(v.days || []).map(Number).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
       <div class="two" style="margin-top:10px"><div class="field" style="margin:0"><label>משעה</label><input type="time" id="qF" value="${esc(v.from)}" required></div>
         <div class="field" style="margin:0"><label>עד שעה</label><input type="time" id="qU" value="${esc(v.until)}" required></div></div>
       <p class="muted small" style="margin:8px 0 0">בכל יום שנבחר מוגרלת פעם אחת דקה בטווח. אם הסוכן היה כבוי בשעה שהוגרלה, ההודעה תישלח כשיעלה, אם הטווח עוד פתוח. אחרת אותו יום מדולג.</p>
+    </fieldset>
+    <fieldset class="box"><legend>נוסח קבוע ליום מסוים (לא חובה)</legend>
+      <p class="muted small" style="margin:0 0 8px">ביום שכתוב לו נוסח, יישלח הנוסח הזה (בשעה אקראית כרגיל). ימים שנשארים ריקים מקבלים נוסח אקראי מהרשימה.</p>
+      <div id="qD">${DAYS.map((d, i) => `<div class="field" data-row="${i}" style="margin:0 0 6px;display:${(v.days || []).map(Number).includes(i) ? 'flex' : 'none'};gap:8px;align-items:center"><label style="min-width:42px;margin:0">${d}</label><input data-d="${i}" value="${esc((v.dayTexts || {})[i] || '')}" placeholder="אקראי מהרשימה"></div>`).join('')}</div>
     </fieldset>
     ${sideBox('qT', 'למי (איש קשר אחד)', v.to, false)}`,
   () => {
@@ -552,15 +556,23 @@ window.editRandom = id => {
     const texts = $('#qX').value.split('\n').map(t => t.trim()).filter(Boolean);
     const from = $('#qF').value, until = $('#qU').value;
     if (!days.length) { toast('בחרו לפחות יום אחד'); return null; }
-    if (!texts.length) { toast('צריך לפחות נוסח אחד'); return null; }
+    // כל 7 הימים נשמרים תמיד (ריק = אקראי), כדי שמחיקת נוסח קבוע תדרוס את הישן בשמירה עם merge
+    const dayTexts = {};
+    document.querySelectorAll('#qD input').forEach(x => { dayTexts[x.dataset.d] = x.value.trim(); });
+    Object.keys(dayTexts).forEach(k => { if (!days.includes(+k)) dayTexts[k] = ''; });   // יום שלא נבחר: אין נוסח קבוע
+    if (!texts.length && days.some(d => !dayTexts[d])) { toast('צריך נוסחים ברשימה, או נוסח קבוע לכל יום שנבחר'); return null; }
     if (until < from) { toast('שעת הסיום לפני שעת ההתחלה'); return null; }
-    const d = { name: $('#qN').value.trim(), texts, days, from, until, to: readSide('qT'), lastError: null };
+    const d = { name: $('#qN').value.trim(), texts, dayTexts, days, from, until, to: readSide('qT'), lastError: null };
     // שינוי בימים, בשעות, ביעד או בנוסחים: מגרילים מחדש את השליחה הבאה. שינוי בנוסחים מתחיל סבב חדש
-    if (!r || JSON.stringify([r.days, r.from, r.until, r.to && r.to.chatId, r.texts]) !== JSON.stringify([days, from, until, d.to.chatId, texts])) d.plan = null;
+    if (!r || JSON.stringify([r.days, r.from, r.until, r.to && r.to.chatId, r.texts, Object.values(r.dayTexts || {}).join('|')]) !== JSON.stringify([days, from, until, d.to.chatId, texts, Object.values(dayTexts).join('|')])) d.plan = null;
     if (!r || JSON.stringify(r.texts) !== JSON.stringify(texts)) { d.bag = null; d.lastIdx = null; }
     return d;
   }, r, 'random', 'scheduled');
   wireSide('qT', false);
+  // שדה נוסח קבוע מוצג רק לימים שסומנו
+  document.querySelectorAll('#xf .days input').forEach(c => c.addEventListener('change', () => {
+    const row = document.querySelector(`#qD [data-row="${c.value}"]`); if (row) row.style.display = c.checked ? 'flex' : 'none';
+  }));
 };
 
 function nextBirthday(date) {

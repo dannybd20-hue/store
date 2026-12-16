@@ -134,13 +134,15 @@ function keywordsOk(rule, text) {
 async function handleIncoming(m) {
   rememberChat(m.source, m.chatId, m.chatName, m.isGroup);
   if (wasSentByUs(m.source, m.chatId, m.text)) return;
-  const appHits = rules.filter(r =>
+  // לאפליקציות: רק טקסט (או כיתוב של תמונה). תמונה בלי כיתוב לא יוצרת טיוטה
+  const am = { ...m, text: (m.body != null ? m.body : m.text).trim() };
+  const appHits = !am.text ? [] : rules.filter(r =>
     r.kind === 'app' && r.enabled !== false && r.from && r.to && APPS[r.to.chatId] &&
     r.from.type === m.source && (r.from.chatId === '*' || String(r.from.chatId) === m.chatId) &&
     (r.from.chatId !== '*' || String(r.contains || '').trim()) && // כל הצ'אטים: רק עם מילות מפתח
-    !ownAppMessage(r.to.chatId, m.text) && keywordsOk(r, m.text));
+    !ownAppMessage(r.to.chatId, am.text) && keywordsOk(r, am.text));
   const doneApps = new Set();
-  for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, m); }
+  for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, am); }
   const matched = rules.filter(r =>
     isForward(r) && r.enabled !== false && r.from && r.to && r.to.chatId &&
     r.from.type === m.source &&
@@ -390,7 +392,8 @@ async function onWaMessage(msg) {
     }
   }
   log('← הודעה ב-' + chatName);
-  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, isGroup, id: msg.id && msg.id._serialized });
+  const body = msg.type === 'location' || msg.type === 'vcard' ? '' : (msg.body || ''); // הטקסט עצמו / כיתוב התמונה, בלי [תמונה]
+  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, body, isGroup, id: msg.id && msg.id._serialized });
 }
 
 // ---------- טלגרם ----------
@@ -440,7 +443,7 @@ async function startTelegram() {
         const sender = m.from ? [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') : (m.author_signature || '');
         await handleIncoming({
           source: 'telegram', chatId: String(m.chat.id), chatName: tgChatName(m.chat),
-          sender, text, isGroup: m.chat.type !== 'private', id: String(m.message_id)
+          sender, text, body: m.text || m.caption || '', isGroup: m.chat.type !== 'private', id: String(m.message_id)
         }).catch(e => log('שגיאה בהודעת טלגרם:', e.message));
       }
     } catch (e) {

@@ -7,6 +7,8 @@
 //   doneDate 'YYYY-MM-DD'                               היום האחרון שטופל (נשלח, או דולג כי הסוכן היה כבוי עד שהטווח נסגר)
 //   bag      [idx...]                                   הנוסחים שעוד לא נשלחו בסבב הנוכחי, בסדר מעורבב
 //   lastIdx  idx                                        הנוסח שנשלח בפעם האחרונה (לא חוזר מיד אחריו)
+// dayTexts { '0'..'6': 'טקסט' } (לא חובה): נוסח קבוע ליום מסוים בשבוע. ביום כזה נשלח הנוסח הקבוע
+//   (בשעה אקראית כרגיל), והסבב האקראי לא מתקדם. בשאר הימים: נוסח אקראי מהרשימה.
 // randomStep היא פונקציה טהורה: מקבלת חוק, זמן ומחולל אקראי, ומחזירה מה לעדכן ואם לשלוח.
 
 const TZ = 'Asia/Jerusalem';
@@ -25,13 +27,14 @@ function addDays(date, n) {
   const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
   return { date: d.toISOString().slice(0, 10), wd: d.getUTCDay() };
 }
+const dayTextOf = (r, wd) => String((r.dayTexts || {})[wd] || '').trim();
 const textsOf = r => (Array.isArray(r.texts) ? r.texts : String(r.texts || '').split('\n')).map(t => String(t).trim()).filter(Boolean);
 
 function validate(r) {
   const texts = textsOf(r), from = hm(r.from), until = hm(r.until), days = (r.days || []).map(Number).filter(d => d >= 0 && d <= 6);
-  if (!texts.length) return 'אין נוסחים';
   if (isNaN(from) || isNaN(until) || until < from) return 'טווח השעות לא תקין';
   if (!days.length) return 'לא נבחרו ימים';
+  if (!texts.length && days.some(d => !dayTextOf(r, d))) return 'אין נוסחים';
   return null;
 }
 
@@ -74,24 +77,30 @@ function randomStep(r, now, rng = Math.random) {
   if (!plan) {
     const d = nextDay(r, t, until);
     if (!d) return { update: Object.keys(update).length ? update : null, send: null, log: 'אין יום פעיל' };
-    bag = nextFromBag(bag, texts.length, r.lastIdx, rng);
-    const minute = from + Math.floor(rng() * (until - from + 1));
-    plan = { date: d.date, minute, at: hmText(minute), idx: bag[0], text: texts[bag[0]] };
-    update.plan = plan; update.bag = bag;
+    const minute = from + Math.floor(rng() * (until - from + 1)), fixed = dayTextOf(r, d.wd);
+    if (fixed) plan = { date: d.date, minute, at: hmText(minute), idx: null, fixed: true, text: fixed };
+    else {
+      bag = nextFromBag(bag, texts.length, r.lastIdx, rng);
+      plan = { date: d.date, minute, at: hmText(minute), idx: bag[0], text: texts[bag[0]] };
+      update.bag = bag;
+    }
+    update.plan = plan;
   }
   // הגיע הזמן (או שהזמן עבר והטווח עוד פתוח, כי הסוכן עלה באמצע): שולחים פעם אחת
   // sending = סימון שנכתב לפני השליחה: אם הסוכן נפל באמצע, לא שולחים שוב באותו יום
   if (plan.date === t.date && t.minute >= plan.minute && t.minute <= until && r.lastSent !== t.date && r.sending !== t.date) {
-    const idx = Number.isInteger(plan.idx) && plan.idx < texts.length ? plan.idx : 0;
-    return { update: Object.keys(update).length ? update : null, send: { text: texts[idx], idx, date: t.date }, log: `שליחה (${plan.at})` };
+    const fixed = dayTextOf(r, t.wd);
+    const idx = fixed ? null : Number.isInteger(plan.idx) && plan.idx < texts.length ? plan.idx : 0;
+    return { update: Object.keys(update).length ? update : null, send: { text: fixed || texts[idx], idx, date: t.date }, log: `שליחה (${plan.at})` };
   }
   return { update: Object.keys(update).length ? update : null, send: null, log: `מתוכנן ל-${plan.date} ${plan.at}` };
 }
 
 // אחרי שליחה מוצלחת: מעדכנים את הסבב ומנקים את התוכנית (בטיק הבא תוגרל השליחה הבאה)
 function afterSent(r, send) {
+  if (send.idx == null) return { lastSent: send.date, doneDate: send.date, plan: null, sending: null, lastError: null };   // נוסח קבוע של היום: הסבב לא זז
   const bag = (r.bag || []).filter(i => i !== send.idx);
   return { lastSent: send.date, doneDate: send.date, lastIdx: send.idx, bag, plan: null, sending: null, lastError: null };
 }
 
-module.exports = { randomStep, afterSent, jlm, textsOf, hmText };
+module.exports = { randomStep, afterSent, jlm, textsOf, dayTextOf, hmText };
