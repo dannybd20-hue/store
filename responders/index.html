@@ -119,7 +119,7 @@ h3{font-size:.95rem;margin:0;font-weight:700}
 .field{display:flex;flex-direction:column;gap:3px}
 .field label{font-weight:600;font-size:.9rem}
 .field small{color:var(--muted);font-size:.78rem;line-height:1.35}
-input[type=number],input[type=text],input[type=date],input[type=search],textarea,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;width:100%}
+input[type=number],input[type=text],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;width:100%}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{appearance:none;font:700 .95rem var(--f-body);cursor:pointer;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
@@ -230,7 +230,6 @@ body.viewer #v-cities button.btn:not(.keep){display:none}
       <button class="tab" role="tab" id="t-map" data-v="map" aria-selected="true">מפת פריסה</button>
       <button class="tab" role="tab" id="t-cities" data-v="cities" aria-selected="false">סניפים</button>
       <button class="tab" role="tab" id="t-method" data-v="method" aria-selected="false">איך מחושב</button>
-      <button class="tab" role="tab" id="t-approvals" data-v="approvals" aria-selected="false">אישורים חריגים</button>
       <button class="tab" role="tab" id="t-admin" data-v="admin" aria-selected="false">ניהול נתונים</button>
     </div>
   </div>
@@ -272,7 +271,6 @@ body.viewer #v-cities button.btn:not(.keep){display:none}
       <p class="muted">היעדים מוצעים לדיון, והערכים ייקבעו סופית אחרי מדידת הבסיס. ערכי ברירת המחדל של זמינות (45%) והיענות (70%) לקוחים מהדוגמה במצגת ויש להחליף אותם בנתוני המוקד לכל סניף. נתוני הרחובות: © תורמי OpenStreetMap.</p>
     </div></div>
   </section>
-  <section class="view scroll" id="v-approvals" hidden><div class="wrap gut" id="apprView"></div></section>
   <section class="view scroll" id="v-admin" hidden>
     <div class="wrap gut"><div class="card" id="adminView">
       <h2>ניהול נתונים</h2>
@@ -559,7 +557,6 @@ async function readImported(key){
   if(mode==="db"){const d=await db.collection("imported").doc(key).get();if(!d.exists)throw 0;return JSON.parse(d.data().json);}
   const v=localStorage.getItem("responders-imported-"+key);if(!v)throw 0;return JSON.parse(v);}
 let TOWNS=null;
-dataReady.then(loadApprovals).then(()=>{if(view==="approvals")renderApprovals();});
 const townsP=dataReady.then(()=>readImported("towns")).then(t=>{TOWNS=t;return t;}).catch(()=>null);
 function placeFor(name){if(!GEO)return null;const n=nkey(name);if(!n)return null;
   return GEO.byKey.get(n)||GEO.places.find(p=>{const k=nkey(p[0]);return k.length>2&&(" "+n+" ").includes(" "+k+" ");})||null;}
@@ -764,65 +761,7 @@ function incTip(p){if(!p.n)return `${fmt(p.count,1)} אירועים בחודש �
   return `${fmt(p.n)} ${p.n===1?"אירוע":"אירועים"} ברחוב הזה בתקופת הדוח · ${p.n===1?(p.ans?"קיבל מענה":"לא קיבל מענה"):fmt(p.ans)+" קיבלו מענה"}${p.n===1?"":` (${fmt(100*p.ans/p.n)}%)`}${byW} · ${fmt(p.resp)} ${p.resp===1?"כונן הגיע":"כוננים הגיעו"} (${fmt(p.resp/p.n,1)} לאירוע)${on90}`;}
 function uhIcon(p,inside){const n=Math.max(.5,num(p.count,1)),sz=Math.round(Math.max(16,Math.min(40,13+Math.sqrt(n)*4)));
   return L_.divIcon({className:"",iconSize:[sz,sz],iconAnchor:[sz/2,sz/2],html:'<div class="mk-uh'+(inside===false?" out":"")+'" style="width:'+sz+'px;height:'+sz+'px">'+ICON_UH+'</div>'});}
-/* ================= exceptional approvals (e.g. permanent exit from the sector) ================= */
-let APPROVALS=[],apprEdit=null,apprQ="";
-const dmy=v=>{if(!v)return "—";const [y,m,d]=String(v).split("-");return d&&m&&y?`${+d}.${+m}.${y}`:String(v);};
-const dayDiff=v=>{if(!v)return Infinity;const t=new Date(v+"T00:00:00"),n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/864e5);};
-function apprState(a){const left=dayDiff(a.until),rv=dayDiff(a.review);
-  if(left<0)return {k:"exp",cls:"bad",t:"פג תוקף"};
-  if(left<=14)return {k:"soon",cls:"warn",t:left===0?"מסתיים היום":left===1?"מסתיים מחר":`מסתיים בעוד ${left} ימים`};
-  if(rv<=14&&rv>=0)return {k:"review",cls:"warn",t:rv===0?"בדיקה חוזרת היום":`בדיקה חוזרת בעוד ${rv} ימים`};
-  return {k:"ok",cls:"ok",t:"בתוקף"};}
-function monthlyDue(a){if(!a.monthly||apprState(a).k==="exp")return false;const n=new Date(),m=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}`;return !(a.lastCheck&&a.lastCheck.slice(0,7)===m);}
-async function loadApprovals(){try{const v=await readImported("approvals");APPROVALS=Array.isArray(v)?v:[];}catch(e){APPROVALS=[];}apprBadge();return APPROVALS;}
-function mergeApprovals(list){list.forEach(a=>{if(!a)return;a=Object.assign({},a);a.id=a.id||uid("ap");
-  const i=APPROVALS.findIndex(x=>x.id===a.id||(String(x.pid)===String(a.pid)&&x.type===a.type&&x.until===a.until));if(i>=0)APPROVALS[i]=Object.assign(APPROVALS[i],a);else APPROVALS.push(a);});}
-async function saveApprovals(){const js=JSON.stringify(APPROVALS);
-  if(mode==="db"){try{await db.collection("imported").doc("approvals").set({json:js,updatedAt:Date.now()});}catch(e){showBanner("שמירת האישור נכשלה: "+((e&&e.message)||"אין הרשאת עריכה"));}}
-  else localStorage.setItem("responders-imported-approvals",js);apprBadge();}
-function apprBadge(){const n=APPROVALS.filter(a=>apprState(a).k!=="ok"||monthlyDue(a)).length,t=$("t-approvals");if(t)t.textContent="אישורים חריגים"+(n?` (${n})`:"");}
-function renderApprovals(){const V=$("apprView");if(!V)return;
-  const f=apprEdit||{type:"יציאה קבועה מהגזרה",monthly:true};
-  const fld=(k,l,type="text",ph="")=>h("div",{class:"field"},h("label",{for:"ap-"+k},l),
-    type==="area"?h("textarea",{id:"ap-"+k,rows:"2",placeholder:ph||null},f[k]||""):h("input",{id:"ap-"+k,type,value:f[k]||"",placeholder:ph||null}));
-  const val=k=>(($("ap-"+k)||{}).value||"").trim();
-  const form=h("div",{class:"card edit-only",style:"margin-top:12px"},h("h3",null,apprEdit&&apprEdit.id?"עריכת אישור":"אישור חדש"),
-    h("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"},
-      fld("name","שם המתנדב"),fld("pid","פרייבט"),fld("branch","סניף"),fld("type","סוג האישור"),
-      fld("from","בתוקף מ-","date"),fld("until","בתוקף עד","date"),fld("review","בדיקה חוזרת","date"),fld("approvedBy","אושר על ידי")),
-    fld("details","פרטי הבקשה","area","למשל: נסיעה מגבעת זאב לרמלה, 4 פעמים בשבוע"),
-    fld("conditions","תנאים","area","למשל: אושר באופן חריג, ייבחן שוב בעוד 3 חודשים"),
-    h("label",{class:"row",style:"gap:8px;margin:6px 0"},h("input",{type:"checkbox",id:"ap-monthly",checked:f.monthly?true:null}),"המתנדב צריך לעדכן את הרכז בכל תחילת חודש"),
-    h("div",{class:"row",style:"gap:8px"},
-      h("button",{class:"btn primary",type:"button",onclick:async()=>{
-        const a=Object.assign({},apprEdit||{},{name:val("name"),pid:val("pid"),branch:val("branch"),type:val("type"),from:val("from"),until:val("until"),review:val("review"),
-          approvedBy:val("approvedBy"),details:val("details"),conditions:val("conditions"),monthly:$("ap-monthly").checked,updatedAt:Date.now()});
-        if(!a.name&&!a.pid){alert("צריך שם מתנדב או פרייבט.");return;}if(!a.until){alert("צריך תאריך סיום תוקף.");return;}
-        if(!a.id){a.id=uid("ap");a.createdAt=Date.now();APPROVALS.push(a);}else{const i=APPROVALS.findIndex(x=>x.id===a.id);if(i>=0)APPROVALS[i]=a;else APPROVALS.push(a);}
-        apprEdit=null;await saveApprovals();renderApprovals();}},"שמירה"),
-      apprEdit?h("button",{class:"btn",type:"button",onclick:()=>{apprEdit=null;renderApprovals();}},"ביטול"):null));
-  const q=apprQ.trim(),ord={exp:0,soon:1,review:2,ok:3};
-  const list=APPROVALS.filter(a=>!q||[a.name,a.pid,a.branch,a.details,a.type].some(x=>String(x||"").includes(q)))
-    .sort((a,b)=>ord[apprState(a).k]-ord[apprState(b).k]||String(a.until).localeCompare(String(b.until)));
-  const card=a=>{const s=apprState(a),due=monthlyDue(a);
-    return h("div",{class:"card",style:"margin:8px 0"},
-      h("div",{class:"row",style:"justify-content:space-between;gap:8px;flex-wrap:wrap"},h("h3",{style:"margin:0"},`${a.name||"ללא שם"}${a.pid?" · פרייבט "+a.pid:""}`),
-        h("span",null,h("span",{class:"pill "+s.cls,text:s.t}),due?h("span",{class:"pill warn",style:"margin-inline-start:6px",text:"חסר עדכון חודשי"}):null)),
-      h("p",{style:"margin:6px 0"},h("b",null,a.type||"אישור"),a.branch?` · סניף ${a.branch}`:"",` · בתוקף ${a.from?"מ-"+dmy(a.from)+" ":""}עד ${dmy(a.until)}`,a.review?` · בדיקה חוזרת ${dmy(a.review)}`:""),
-      a.details?h("p",{style:"margin:4px 0"},a.details):null,
-      a.conditions?h("p",{class:"small",style:"margin:4px 0"},h("b",null,"תנאים: "),a.conditions):null,
-      (a.approvedBy||a.monthly)?h("p",{class:"muted small",style:"margin:4px 0"},(a.approvedBy?`אושר על ידי ${a.approvedBy}. `:"")+(a.monthly?`עדכון אחרון עם הרכז: ${a.lastCheck?dmy(a.lastCheck):"עוד לא"}.`:"")):null,
-      h("div",{class:"row edit-only",style:"gap:8px"},
-        a.monthly?h("button",{class:"btn sm",type:"button",onclick:async()=>{a.lastCheck=new Date().toISOString().slice(0,10);await saveApprovals();renderApprovals();}},"עודכן החודש"):null,
-        h("button",{class:"btn sm",type:"button",onclick:()=>{apprEdit=Object.assign({},a);renderApprovals();V.scrollIntoView();}},"עריכה"),
-        h("button",{class:"btn sm",type:"button",onclick:async()=>{if(!confirm("למחוק את האישור?"))return;APPROVALS=APPROVALS.filter(x=>x!==a);await saveApprovals();renderApprovals();}},"מחיקה")));};
-  const search=h("input",{type:"search",placeholder:"חיפוש לפי שם, פרייבט או סניף",value:apprQ,style:"width:100%",
-    oninput:e=>{apprQ=e.target.value;const pos=e.target.selectionStart;renderApprovals();const n=$("apprView").querySelector("input[type=search]");n.focus();n.setSelectionRange(pos,pos);}});
-  V.replaceChildren(h("div",{class:"card"},h("h2",null,"אישורים חריגים למתנדבים"),
-      h("p",{class:"muted"},"אישורים שניתנו למתנדבים, למשל יציאה קבועה מהגזרה. כל רכז רואה כאן את האישור ואת התוקף שלו, וכשמרחפים על כונן במפה מופיע גם האישור שלו. אישור שמסתיים בתוך שבועיים, או שחסר בו העדכון החודשי, מסומן בכתום."),search),
-    form,list.length?h("div",null,list.map(card)):h("p",{class:"muted"},APPROVALS.length?"אין תוצאות.":"עוד אין אישורים."));}
-function vehTip(p){const ap=p.pid?APPROVALS.filter(a=>String(a.pid)===String(p.pid)&&apprState(a).k!=="exp"):[];
-  return (p.active?"כונן פעיל":"כונן לא פעיל")+(p.pid?" "+p.pid:"")+(p.vehicle==="m"&&p.num?" · אופנוע "+p.num:"")+ap.map(a=>` · אישור חריג: ${a.type||""} עד ${dmy(a.until)}`).join("");}
+function vehTip(p){return (p.active?"כונן פעיל":"כונן לא פעיל")+(p.pid?" "+p.pid:"")+(p.vehicle==="m"&&p.num?" · אופנוע "+p.num:"");}
 function vehIcon(p,sel){const m=p.vehicle==="m",off=p.active===false;
   return L_.divIcon({className:"",iconSize:[24,24],iconAnchor:[12,12],html:'<div class="mk-veh '+(m?"moto":"bag")+(off?" off":"")+(sel?" sel":"")+'">'+(m?ICON_MOTO:ICON_BAG)+((p.pid||(m&&p.num))?'<span class="veh-num">'+[p.pid,m?p.num:""].filter(Boolean).map(x=>String(x).replace(/[^0-9, ]/g,"")).join(" / ")+'</span>':"")+'</div>'});}
 function icoEl(m){const e=document.createElement("span");e.className="mk-veh "+(m?"moto":"bag");e.innerHTML=m?ICON_MOTO:ICON_BAG;return e;}
@@ -1148,12 +1087,11 @@ function renderCities(){
 }
 
 /* ================= views ================= */
-function setView(v){view=v;["map","cities","method","approvals","admin"].forEach(n=>{$("v-"+n).hidden=n!==v;$("t-"+n).setAttribute("aria-selected",n===v?"true":"false");});
+function setView(v){view=v;["map","cities","method","admin"].forEach(n=>{$("v-"+n).hidden=n!==v;$("t-"+n).setAttribute("aria-selected",n===v?"true":"false");});
   try{if(location.hash!=="#"+v)history.replaceState(null,"","#"+v);}catch(e){}
-  if(v==="map"){setTimeout(()=>{if(map)map.invalidateSize();showCityOnMap();},0);}
-  if(v==="approvals")loadApprovals().then(renderApprovals);renderAll();}
+  if(v==="map"){setTimeout(()=>{if(map)map.invalidateSize();showCityOnMap();},0);}renderAll();}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.v)));
-window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(["map","cities","method","approvals","admin"].includes(v)&&v!==view)setView(v);});
+window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(["map","cities","method","admin"].includes(v)&&v!==view)setView(v);});
 function renderAll(){
   if(view==="cities")renderCities();
   if(view==="map")showCityOnMap();
@@ -1204,8 +1142,8 @@ const APP_BUILD="a1e4535d8d";
 setInterval(()=>{fetch(location.pathname+"?b="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{const m=t.match(/APP_BUILD="([0-9a-f]+)"/);
   if(m&&m[1]!==APP_BUILD&&!document.querySelector("#v-admin:not([hidden])")&&!(typeof editing==="function"&&editing()))location.reload();}).catch(()=>{});},300000);
 function boot(){
-  const start=location.hash.slice(1);if(["map","cities","method","approvals","admin"].includes(start))view=start;
-  ["map","cities","method","approvals","admin"].forEach(n=>{$("v-"+n).hidden=n!==view;$("t-"+n).setAttribute("aria-selected",n===view?"true":"false");});
+  const start=location.hash.slice(1);if(["map","cities","method","admin"].includes(start))view=start;
+  ["map","cities","method","admin"].forEach(n=>{$("v-"+n).hidden=n!==view;$("t-"+n).setAttribute("aria-selected",n===view?"true":"false");});
   initMap();
   const cfg=window.FIREBASE_CONFIG;
   if(!cfg||!window.firebase){useLocal("מצב הדגמה: Firebase עוד לא מוגדר, והנתונים נשמרים רק בדפדפן הזה.");dataReadyResolve();return;}
@@ -1287,14 +1225,13 @@ $("importBtn").addEventListener("click",async()=>{
     let geo=null;if(d.addresses&&d.addresses.length){geo=await geocodeAddresses(d,msg);}
     msg.textContent="מייבא…";
     if(mode==="db"){
-      if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();const docs=snap.docs.filter(x=>!(col==="imported"&&(x.id==="geocache"||x.id==="approvals")));
+      if(replace){for(const col of ["cities","points","imported"]){const snap=await db.collection(col).get();const docs=snap.docs.filter(x=>!(col==="imported"&&x.id==="geocache"));
         for(let i=0;i<docs.length;i+=400){const b=db.batch();docs.slice(i,i+400).forEach(x=>b.delete(x.ref));await b.commit();}}}
       const ops=[];
       Object.entries(d.branches||{}).forEach(([id,v])=>ops.push(["cities",id,v]));
       Object.entries(d.points||{}).forEach(([id,v])=>ops.push(["points",id,v]));
       if(d.imported)ops.push(["imported","points",{json:JSON.stringify(d.imported),updatedAt:Date.now()}]);
       if(d.towns)ops.push(["imported","towns",{json:JSON.stringify(d.towns),updatedAt:Date.now()}]);
-      if(Array.isArray(d.approvals)&&d.approvals.length){await loadApprovals();mergeApprovals(d.approvals);ops.push(["imported","approvals",{json:JSON.stringify(APPROVALS),updatedAt:Date.now()}]);}
       for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([c,id,v])=>b.set(db.collection(c).doc(id),v));await b.commit();}
       msg.textContent=`יובאו ${ops.length} רשומות`+(geo?`. כוננים: ${geo.okR} אותרו במפה, ${geo.failR} לא נמצאו. אירועים: ${geo.okI} אותרו, ${geo.failI} לא נמצאו. ${geo.reused} כתובות כבר היו שמורות, ${geo.asked} נשלחו ל-Google`:"")+". מרעננים…";
     }else{
@@ -1303,7 +1240,6 @@ $("importBtn").addEventListener("click",async()=>{
       lsSet(LS_POINTS,Object.entries(d.points||{}).map(([id,v])=>Object.assign({id},v)));
       if(d.imported)localStorage.setItem("responders-imported-points",JSON.stringify(d.imported));
       if(d.towns)localStorage.setItem("responders-imported-towns",JSON.stringify(d.towns));
-      if(Array.isArray(d.approvals)&&d.approvals.length){await loadApprovals();mergeApprovals(d.approvals);localStorage.setItem("responders-imported-approvals",JSON.stringify(APPROVALS));}
       msg.textContent="יובא לדפדפן הזה (מצב הדגמה)"+(geo?`. ${geo.reused} כתובות כבר היו שמורות, ${geo.asked} נשלחו ל-Google`:"")+". מרעננים…";
     }
     setTimeout(()=>location.reload(),geo?9000:1200);
