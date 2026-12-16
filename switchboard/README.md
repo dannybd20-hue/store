@@ -79,7 +79,7 @@ users/{uid}/log/{id}        העברות אחרונות (הסוכן)
 
 ```powershell
 cd C:\switchboard-agent
-foreach ($f in 'index.js','card.js','package.json') { Invoke-WebRequest https://raw.githubusercontent.com/dannybd20-hue/store/main/switchboard/agent/$f -OutFile $f }
+foreach ($f in 'index.js','card.js','random.js','package.json') { Invoke-WebRequest https://raw.githubusercontent.com/dannybd20-hue/store/main/switchboard/agent/$f -OutFile $f }
 .\start.bat
 ```
 

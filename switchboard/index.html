@@ -211,7 +211,7 @@ input[type=checkbox]{accent-color:#7c5cff}
 <script>
 'use strict';
 const CFG = window.FIREBASE_CONFIG;
-const AGENT_VERSION = '0.3.2';
+const AGENT_VERSION = '0.4.0';
 const RAW = 'https://raw.githubusercontent.com/dannybd20-hue/store/main/switchboard/agent/';
 const DOWNLOAD_URL = 'https://github.com/dannybd20-hue/store/archive/refs/heads/main.zip';
 const $ = s => document.querySelector(s);
@@ -219,7 +219,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const dateKey = (offsetDays = 0) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return d.toLocaleDateString('sv-SE'); };
 const TYPES = { whatsapp: { name: 'וואטסאפ', cls: 'wa', ic: '💬' }, telegram: { name: 'טלגרם', cls: 'tg', ic: '✈️' } };
 // תגיות ביומן: גם מקורות שאינם צ'אטים
-const TAGS = { ...TYPES, scheduled: { name: 'מתוזמנת', cls: '', ic: '⏰' }, greeting: { name: 'ברכה', cls: '', ic: '🎁' }, rss: { name: 'מקור', cls: '', ic: '📰' }, app: { name: 'אפליקציה', cls: '', ic: '🚨' } };
+const TAGS = { ...TYPES, scheduled: { name: 'מתוזמנת', cls: '', ic: '⏰' }, greeting: { name: 'ברכה', cls: '', ic: '🎁' }, random: { name: 'אקראית', cls: '', ic: '🎲' }, rss: { name: 'מקור', cls: '', ic: '📰' }, app: { name: 'אפליקציה', cls: '', ic: '🚨' } };
 const APPS0 = { yatar: { name: 'יט"ר', project: 'yatar-israel' }, yahpatz: { name: 'יחפ"ץ', project: 'yahpatz-43111' } };
 // האפליקציות: שתי הקבועות + כל אפליקציה נוספת שהסוכן מדווח עליה (מוגדרת ב-config.json)
 const appsList = () => { const o = JSON.parse(JSON.stringify(APPS0)), a = (S.agent && S.agent.apps) || {};
@@ -498,7 +498,7 @@ const agentOld = () => S.agent && S.agent.version && S.agent.version.localeCompa
 const agentNote = () => agentState() !== 'on' ? '<div class="notice small">הסוכן לא פועל כרגע. ההגדרות נשמרות, ויישלחו כשהסוכן יפעל.</div>'
   : agentOld() ? `<div class="notice small">הסוכן במחשב בגרסה ישנה (${esc(S.agent.version)}) ולא מכיר את המסך הזה. <a href="#agent">להוראות העדכון</a></div>` : '';
 function updateBlock() {
-  const cmd = `cd C:\\switchboard-agent\nforeach ($f in 'index.js','card.js','package.json') { Invoke-WebRequest ${RAW}$f -OutFile $f }\n.\\start.bat`;
+  const cmd = `cd C:\\switchboard-agent\nforeach ($f in 'index.js','card.js','random.js','package.json') { Invoke-WebRequest ${RAW}$f -OutFile $f }\n.\\start.bat`;
   return `<div class="card"><h3>${agentOld() ? '⚠️ יש גרסה חדשה לסוכן' : 'עדכון הסוכן'}</h3>
     <p class="muted small">גרסה אחרונה: ${AGENT_VERSION}${S.agent && S.agent.version ? ` · במחשב שלכם: ${esc(S.agent.version)}` : ''}.
     לעדכון: עוצרים את הסוכן (Ctrl+C בחלון שלו), ומריצים ב-PowerShell. אין צורך לסרוק QR שוב.</p>
@@ -519,7 +519,48 @@ VIEWS.scheduled = () => {
         `<span class="ellip" style="display:block">${esc(r.text || '')}</span>${lastInfo(r, 'נשלחה')}`, 'Scheduled')).join('')
     : `<div class="empty"><div class="big">⏰</div><b>אין עדיין הודעות מתוזמנות</b>
         למשל: "בוקר טוב" לקבוצת המשפחה כל יום שישי ב-8:00, או תזכורת לשלם חשבון ב-1 לכל חודש.<br><br>
-        <button class="btn primary" onclick="editScheduled()">+ הודעה ראשונה</button></div>`}`;
+        <button class="btn primary" onclick="editScheduled()">+ הודעה ראשונה</button></div>`}
+    <div class="toolbar" style="margin-top:22px"><div class="grow muted"><b>🎲 הודעות אקראיות</b> · בכל יום שנבחר נשלחת הודעה אחת, בשעה אקראית בתוך טווח, מתוך רשימת נוסחים שמתחלפים בלי חזרה.</div>
+      <button class="btn primary" onclick="editRandom()">+ הודעה אקראית</button></div>
+    ${byKind('random').map(r => itemCard(r, esc(r.name || 'ללא שם'),
+        `<span class="tag">🎲 ${esc(randomWhen(r))}</span> <span class="tag">${(r.texts || []).length} נוסחים</span> <span class="arrow">←</span> ${destLabel(r.to)}`,
+        `${randomNext(r)}${r.lastError ? ` · <span style="color:var(--red)">${esc(r.lastError)}</span>` : r.lastSentAt ? ` · נשלחה לאחרונה ${ago(r.lastSentAt)}` : ''}`, 'Random')).join('')}`;
+};
+function randomWhen(r) { return `${(r.days || []).slice().sort().map(d => DAYS[d]).join(', ') || 'אין ימים'} · ${r.from || '?'}–${r.until || '?'}`; }
+function randomNext(r) {
+  const p = r.plan;
+  if (!p || !p.date) return '<span class="muted">השליחה הבאה תוגרל כשהסוכן יפעל</span>';
+  const d = new Date(p.date + 'T12:00:00');
+  const day = p.date === dateKey() ? 'היום' : p.date === dateKey(1) ? 'מחר' : `יום ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+  return `<b>הבאה:</b> ${day} בשעה ${esc(p.at || '')} · <span class="ellip" style="display:inline-block;max-width:280px;vertical-align:bottom">"${esc(p.text || '')}"</span>`;
+}
+window.editRandom = id => {
+  const r = id ? S.rules.find(x => x.id === id) : null;
+  const v = r || { days: [0, 1, 2, 3, 4], from: '09:00', until: '12:00', texts: [], to: { type: 'whatsapp', chatId: '' } };
+  openForm(r ? 'עריכת הודעה אקראית' : 'הודעה אקראית חדשה', `
+    <div class="field"><label>שם (בשבילכם)</label><input id="qN" value="${esc(v.name || '')}" placeholder="למשל: בוקר טוב לאמא" required></div>
+    <div class="field"><label>נוסחים, אחד בכל שורה (מתחלפים בסבב מעורבב, בלי חזרה עד שכולם נשלחו)</label><textarea id="qX" rows="5" required placeholder="בוקר טוב!&#10;מה שלומך היום?&#10;יום נהדר 🌞">${esc((v.texts || []).join('\n'))}</textarea></div>
+    <fieldset class="box"><legend>מתי (שעון ישראל)</legend>
+      <div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${(v.days || []).map(Number).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+      <div class="two" style="margin-top:10px"><div class="field" style="margin:0"><label>משעה</label><input type="time" id="qF" value="${esc(v.from)}" required></div>
+        <div class="field" style="margin:0"><label>עד שעה</label><input type="time" id="qU" value="${esc(v.until)}" required></div></div>
+      <p class="muted small" style="margin:8px 0 0">בכל יום שנבחר מוגרלת פעם אחת דקה בטווח. אם הסוכן היה כבוי בשעה שהוגרלה, ההודעה תישלח כשיעלה, אם הטווח עוד פתוח. אחרת אותו יום מדולג.</p>
+    </fieldset>
+    ${sideBox('qT', 'למי (איש קשר אחד)', v.to, false)}`,
+  () => {
+    const days = [...document.querySelectorAll('#xf .days input:checked')].map(x => +x.value);
+    const texts = $('#qX').value.split('\n').map(t => t.trim()).filter(Boolean);
+    const from = $('#qF').value, until = $('#qU').value;
+    if (!days.length) { toast('בחרו לפחות יום אחד'); return null; }
+    if (!texts.length) { toast('צריך לפחות נוסח אחד'); return null; }
+    if (until < from) { toast('שעת הסיום לפני שעת ההתחלה'); return null; }
+    const d = { name: $('#qN').value.trim(), texts, days, from, until, to: readSide('qT'), lastError: null };
+    // שינוי בימים, בשעות, ביעד או בנוסחים: מגרילים מחדש את השליחה הבאה. שינוי בנוסחים מתחיל סבב חדש
+    if (!r || JSON.stringify([r.days, r.from, r.until, r.to && r.to.chatId, r.texts]) !== JSON.stringify([days, from, until, d.to.chatId, texts])) d.plan = null;
+    if (!r || JSON.stringify(r.texts) !== JSON.stringify(texts)) { d.bag = null; d.lastIdx = null; }
+    return d;
+  }, r, 'random', 'scheduled');
+  wireSide('qT', false);
 };
 
 function nextBirthday(date) {
