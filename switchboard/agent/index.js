@@ -30,6 +30,8 @@ if (!cfg.agentKey || /^</.test(cfg.agentKey)) fail('חסר agentKey ב-config.js
 const saPath = path.resolve(__dirname, cfg.serviceAccount || 'service-account.json');
 if (!fs.existsSync(saPath)) fail('לא נמצא קובץ המפתח של Firebase: ' + saPath);
 const useWhatsApp = cfg.whatsapp !== false;
+// מצב יבש: "dryRun": true ב-config.json או node index.js --dry-run. שום הודעה לא נשלחת, רק נרשמת בחלון
+const DRY = cfg.dryRun === true || process.argv.includes('--dry-run');
 const tgToken = String(cfg.telegramToken || '').trim();
 
 // ---------- Firebase ----------
@@ -75,7 +77,7 @@ function listenRules() {
     rules = s.docs.map(d => ({ id: d.id, ...d.data() }));
     const on = rules.filter(r => r.enabled !== false);
     const count = k => on.filter(r => (r.kind || 'forward') === k).length;
-    log(`פעילים: ${count('forward')} חוקי העברה, ${count('scheduled')} מתוזמנות, ${count('greeting')} ברכות, ${count('rss')} מקורות, ${count('app')} התראות לאפליקציות`);
+    log(`פעילים: ${count('forward')} חוקי העברה, ${count('scheduled')} מתוזמנות, ${count('greeting')} ברכות, ${count('rss')} מקורות, ${count('random')} אקראיות, ${count('app')} התראות לאפליקציות`);
     handleSendNow();
   }, e => log('שגיאה בטעינת החוקים:', e.message));
 }
@@ -132,13 +134,15 @@ function keywordsOk(rule, text) {
 async function handleIncoming(m) {
   rememberChat(m.source, m.chatId, m.chatName, m.isGroup);
   if (wasSentByUs(m.source, m.chatId, m.text)) return;
-  const appHits = rules.filter(r =>
+  // לאפליקציות: רק טקסט (או כיתוב של תמונה). תמונה בלי כיתוב לא יוצרת טיוטה
+  const am = { ...m, text: (m.body != null ? m.body : m.text).trim() };
+  const appHits = !am.text ? [] : rules.filter(r =>
     r.kind === 'app' && r.enabled !== false && r.from && r.to && APPS[r.to.chatId] &&
     r.from.type === m.source && (r.from.chatId === '*' || String(r.from.chatId) === m.chatId) &&
     (r.from.chatId !== '*' || String(r.contains || '').trim()) && // כל הצ'אטים: רק עם מילות מפתח
-    !ownAppMessage(r.to.chatId, m.text) && keywordsOk(r, m.text));
+    !ownAppMessage(r.to.chatId, am.text) && keywordsOk(r, am.text));
   const doneApps = new Set();
-  for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, m); }
+  for (const r of appHits) if (!doneApps.has(r.to.chatId)) { doneApps.add(r.to.chatId); await toApp(r, am); }
   const matched = rules.filter(r =>
     isForward(r) && r.enabled !== false && r.from && r.to && r.to.chatId &&
     r.from.type === m.source &&
@@ -193,6 +197,7 @@ async function pruneDrafts() {
 }
 
 async function send(type, chatId, text) {
+  if (DRY) { log(`[יבש] היה נשלח ל-${type} ${chatId}: ${String(text).slice(0, 120)}`); return; }
   if (type === 'whatsapp') {
     if (!wa || !waReady) throw new Error('וואטסאפ לא מחובר');
     markSent(type, chatId, text);
@@ -208,6 +213,7 @@ async function send(type, chatId, text) {
 }
 
 async function sendImage(type, chatId, png, caption) {
+  if (DRY) { log(`[יבש] הייתה נשלחת תמונה ל-${type} ${chatId}: ${String(caption || '').slice(0, 80)}`); return; }
   if (type === 'whatsapp') {
     if (!wa || !waReady) throw new Error('וואטסאפ לא מחובר');
     const { MessageMedia } = require('whatsapp-web.js');
@@ -386,7 +392,8 @@ async function onWaMessage(msg) {
     }
   }
   log('← הודעה ב-' + chatName);
-  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, isGroup, id: msg.id && msg.id._serialized });
+  const body = msg.type === 'location' || msg.type === 'vcard' ? '' : (msg.body || ''); // הטקסט עצמו / כיתוב התמונה, בלי [תמונה]
+  await handleIncoming({ source: 'whatsapp', chatId, chatName, sender, text, body, isGroup, id: msg.id && msg.id._serialized });
 }
 
 // ---------- טלגרם ----------
@@ -436,7 +443,7 @@ async function startTelegram() {
         const sender = m.from ? [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') : (m.author_signature || '');
         await handleIncoming({
           source: 'telegram', chatId: String(m.chat.id), chatName: tgChatName(m.chat),
-          sender, text, isGroup: m.chat.type !== 'private', id: String(m.message_id)
+          sender, text, body: m.text || m.caption || '', isGroup: m.chat.type !== 'private', id: String(m.message_id)
         }).catch(e => log('שגיאה בהודעת טלגרם:', e.message));
       }
     } catch (e) {
@@ -451,7 +458,7 @@ async function startTelegram() {
 // ---------- מתוזמנות, ברכות ומקורות ----------
 // כולם נשמרים באוסף rules עם שדה kind (scheduled / greeting / rss), כדי שלא יהיה צריך לשנות את כללי הגישה.
 const { greetingHtml } = require('./card.js');
-const KIND_LABEL = { scheduled: 'הודעה מתוזמנת', greeting: 'ברכה', rss: 'מקור' };
+const KIND_LABEL = { scheduled: 'הודעה מתוזמנת', greeting: 'ברכה', rss: 'מקור', random: 'הודעה אקראית' };
 const ruleDoc = id => userRef.collection('rules').doc(id);
 
 const hm = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
@@ -533,10 +540,39 @@ async function fireItem(r, key) {
   recordEvent(r, { fromType: r.kind, from: KIND_LABEL[r.kind], text }, ok, error);
 }
 
+// ----- הודעה אקראית (random.js): דקה אקראית בטווח, נוסח מסבב מעורבב, אחת ביום לכל היותר -----
+const { randomStep, afterSent, textsOf } = require('./random.js');
+const randomBusy = new Set(), randomRetry = new Map();
+async function randomTick(r, now) {
+  if (randomBusy.has(r.id) || (randomRetry.get(r.id) || 0) > Date.now()) return;
+  randomBusy.add(r.id);
+  try {
+    const st = randomStep(r, now);
+    if (st.update) {
+      await ruleDoc(r.id).set(st.update, { merge: true });   // התוכנית נשמרת לפני כל שליחה: הפעלה מחדש לא מגרילה שוב
+      Object.assign(r, st.update);
+      if (st.update.plan) log(`${KIND_LABEL.random}: ${r.name || ''} → השליחה הבאה ${st.update.plan.date} ${st.update.plan.at}`);
+      if (st.update.skipped) log(`${KIND_LABEL.random}: ${r.name || ''} → דילוג על ${st.update.skipped} (הסוכן היה כבוי עד שהטווח נסגר)`);
+    }
+    if (!st.send) return;
+    await ruleDoc(r.id).set({ sending: st.send.date }, { merge: true });
+    let ok = true, error = null;
+    try { await send(r.to.type, String(r.to.chatId), st.send.text); } catch (e) { ok = false; error = e.message; }
+    const upd = ok ? afterSent(r, st.send) : { sending: null, lastError: error };
+    if (ok) upd.lastSentAt = FV.serverTimestamp(); else randomRetry.set(r.id, Date.now() + 3 * 60e3);   // נכשל: ננסה שוב בעוד 3 דקות, כל עוד הטווח פתוח
+    await ruleDoc(r.id).set(upd, { merge: true });
+    Object.assign(r, upd);
+    log(ok ? '→' : '✖', `${KIND_LABEL.random}: ${r.name || ''} → ${r.to.chatName || r.to.chatId}${error ? ' (' + error + ')' : ''}`);
+    recordEvent(r, { fromType: 'random', from: KIND_LABEL.random, text: st.send.text }, ok, error);
+  } catch (e) { log(`${KIND_LABEL.random}:`, e.message); }
+  finally { randomBusy.delete(r.id); }
+}
+
 function tick() {
   const now = new Date();
   for (const r of rules) {
     if (r.enabled === false || !r.to || !r.to.chatId) continue;
+    if (r.kind === 'random') { randomTick(r, now); continue; }
     const key = r.kind === 'scheduled' ? scheduledKey(r, now) : r.kind === 'greeting' ? greetingKey(r, now) : null;
     if (key && r.lastKey !== key) fireItem(r, key);
   }
@@ -554,6 +590,10 @@ function handleSendNow() {
     if (r.kind === 'rss') checkFeed(r, true).catch(e => log('מקור:', e.message));
     else if (r.kind === 'app' && APPS[r.to.chatId]) toApp(r, { source: r.from.type, chatId: r.from.chatId, chatName: r.from.chatName || 'בדיקה', sender: 'Switchboard', text: 'הודעת בדיקה מ-Switchboard: כך תיראה טיוטת אירוע מקבוצת וואטסאפ', id: 'test' + r.sendNow }, true);
     else if (r.kind === 'scheduled' || r.kind === 'greeting') fireItem(r, 'now:' + r.sendNow);
+    else if (r.kind === 'random') {   // בדיקה: שולח את הנוסח המתוכנן עכשיו, בלי לשנות את הסבב ואת התוכנית
+      const texts = textsOf(r), text = (r.plan && r.plan.text) || texts[0];
+      if (text) send(r.to.type, String(r.to.chatId), text).then(() => log('→ בדיקת הודעה אקראית:', r.name || ''), e => log('✖ בדיקת הודעה אקראית:', e.message));
+    }
   }
 }
 
@@ -638,6 +678,7 @@ function checkFeeds() {
 // ---------- הפעלה ----------
 async function main() {
   console.log(`\nSwitchboard — סוכן גרסה ${VERSION}\n`);
+  if (DRY) console.log('*** מצב יבש: שום הודעה לא נשלחת, רק נרשמת כאן ***\n');
   let u;
   try { u = await userRef.get(); } catch (e) { fail('לא הצלחתי להתחבר ל-Firebase: ' + e.message); }
   if (!u.exists) fail('המפתח (agentKey) לא מוכר. ודאו שהעתקתם אותו מלשונית "הסוכן שלי" באתר, ושקובץ service-account.json שייך לאותו פרויקט.');
